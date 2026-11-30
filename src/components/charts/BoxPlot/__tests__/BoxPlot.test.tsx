@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 
 import { buildBoxRows, buildBoxSpec } from "../BoxPlot";
 
@@ -24,6 +24,22 @@ describe("buildBoxRows", () => {
   it("stringifies numeric x categories", () => {
     const rows = buildBoxRows([{ name: "S", y: [1], x: [200] }]);
     expect(rows[0]?.x).toBe("200");
+  });
+
+  it("labels the whole box with a single x", () => {
+    const rows = buildBoxRows([{ name: "S", y: [1, 2, 3], x: ["dose"] }]);
+    expect(rows.map((row) => row.x)).toEqual(["dose", "dose", "dose"]);
+  });
+
+  it("warns about an x of the wrong length and leaves out the samples with no x", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rows = buildBoxRows([{ name: "S", y: [1, 2, 3, 4], x: ["a", "b"] }]);
+    expect(rows.map((row) => [row.x, row.y])).toEqual([
+      ["a", 1],
+      ["b", 2],
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Series "S" has 2 x values for 4 y values'));
+    warn.mockRestore();
   });
 });
 

@@ -125,4 +125,21 @@ describe("withViz", () => {
     expect(placeholder?.getAttribute("aria-busy")).toBe("true");
     expect(host.querySelector("[data-chart]")).toBeNull();
   });
+
+  it("draws the skeleton at the chart's default size when the caller states none, and at a stated size over it", async () => {
+    vi.doMock(CORE, () => ({}));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { withViz } = await freshLoader();
+    const Lazy = withViz("Demo", (_props: { width?: number; height?: number }) => <p data-chart="" />, "scatter", {
+      width: 800,
+      height: 600,
+    });
+    const fallback = (await mount(<Lazy />)).querySelector<HTMLElement>("[data-ts-chart-loading]");
+    expect(fallback?.style.width).toBe("800px");
+    expect(fallback?.style.height).toBe("600px");
+
+    const stated = (await mount(<Lazy width={320} />)).querySelector<HTMLElement>("[data-ts-chart-loading]");
+    expect(stated?.style.width).toBe("320px");
+    expect(stated?.style.height).toBe("600px");
+  });
 });

@@ -635,7 +635,7 @@ const PlateMapChart: React.FC<PlateMapProps> = ({
   );
 };
 
-const PlateMapChartLazy = withViz("PlateMapChart", PlateMapChart, "plate");
+const PlateMapChartLazy = withViz("PlateMapChart", PlateMapChart, "plate", { width: 800, height: 500 });
 
 export { PlateMapChartLazy as PlateMapChart };
 export type { PlateMapProps };

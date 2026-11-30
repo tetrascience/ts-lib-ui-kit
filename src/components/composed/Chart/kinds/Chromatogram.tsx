@@ -164,6 +164,6 @@ const ChromatogramChart: React.FC<ChromatogramProps> = ({
   return <VizChart spec={built.spec} data={built.data} width={width} height={height} />;
 };
 
-const ChromatogramChartLazy = withViz("ChromatogramChart", ChromatogramChart, "trace");
+const ChromatogramChartLazy = withViz("ChromatogramChart", ChromatogramChart, "trace", { width: 900, height: 500 });
 
 export { ChromatogramChartLazy as ChromatogramChart };

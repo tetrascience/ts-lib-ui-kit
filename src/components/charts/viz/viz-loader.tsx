@@ -99,18 +99,38 @@ interface Sized {
   height?: unknown;
 }
 
+/** The pixel size a chart draws at when the caller states none. */
+export interface ChartDefaultSize {
+  width?: number;
+  height?: number;
+}
+
 const pixels = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 
 /**
  * The chart, drawn once ts-lib-viz has loaded. Until then it draws `skeleton`, the outline of the
  * chart to come at the chart's own size, so the page does not shift when the chart arrives.
+ *
+ * A chart that falls back to a fixed pixel size passes the same size as `defaultSize`, so the
+ * skeleton of a chart given no `width` or `height` is the size the chart will be.
  */
-export function withViz<P extends object>(name: string, Chart: ComponentType<P>, skeleton: ChartSkeletonShape): FC<P> {
+export function withViz<P extends object>(
+  name: string,
+  Chart: ComponentType<P>,
+  skeleton: ChartSkeletonShape,
+  defaultSize: ChartDefaultSize = {},
+): FC<P> {
   const Lazy: FC<P> = (props) => {
     const viz = useViz();
     if (viz) return <Chart {...props} />;
     const { width, height } = props as Sized;
-    return <ChartSkeleton shape={skeleton} width={pixels(width)} height={pixels(height)} />;
+    return (
+      <ChartSkeleton
+        shape={skeleton}
+        width={pixels(width) ?? defaultSize.width}
+        height={pixels(height) ?? defaultSize.height}
+      />
+    );
   };
   Lazy.displayName = name;
   return Lazy;

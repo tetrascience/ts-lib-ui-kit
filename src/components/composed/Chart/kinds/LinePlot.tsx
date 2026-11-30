@@ -161,6 +161,7 @@ interface LineDataSeries {
   name: string;
   /** Optional color override (auto-assigned from CHART_COLORS if not provided) */
   color?: string;
+  /** Accepted for compatibility and ignored: ts-lib-viz draws every marker as a circle. */
   symbol?: MarkerSymbol;
   error_y?: {
     type: "data";
@@ -175,6 +176,7 @@ interface LineDataSeries {
   name: string;
   /** Optional color override (auto-assigned from CHART_COLORS if not provided) */
   color?: string;
+  /** Accepted for compatibility and ignored: ts-lib-viz draws every marker as a circle. */
   symbol?: MarkerSymbol;
   error_y?: {
     type: "data";

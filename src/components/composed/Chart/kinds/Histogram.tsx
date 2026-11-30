@@ -18,14 +18,17 @@ interface HistogramDataSeries {
   x: number[];
   name: string;
   color?: string;
+  /** Accepted for compatibility and ignored: every series bins on one shared grid, taken from `xbins` when stated. */
   autobinx?: boolean;
   xbins?: {
     start: number;
     end: number;
     size: number;
   };
+  /** Accepted for compatibility and ignored: ts-lib-viz draws the bars as solid fills. */
   opacity?: number;
   showDistributionLine?: boolean;
+  /** Accepted for compatibility and ignored: the fitted curve draws at a fixed 2px. */
   lineWidth?: number;
 }
 

@@ -15,9 +15,12 @@ interface ScatterPlotDataSeries {
   name: string;
   /** Optional color override (auto-assigned from CHART_COLORS if not provided) */
   color?: string;
-  /** Optional marker symbol override (auto-assigned in the `stacked` variant) */
+  /**
+   * Accepted for compatibility and ignored: ts-lib-viz picks the glyph. Every series draws circles,
+   * and the `stacked` variant gives each series its own glyph.
+   */
   symbol?: MarkerSymbol;
-  /** Optional per-series marker size override (falls back to `markerSize`) */
+  /** Accepted for compatibility and ignored: every series draws at `markerSize`. */
   size?: number;
 }
 
@@ -46,7 +49,7 @@ interface ScatterPlotProps {
    * distinct marker symbols per series so overlapping series stay legible.
    */
   variant?: ScatterPlotVariant;
-  /** Default marker diameter in pixels, as Plotly sized it (per-series `size` takes precedence) */
+  /** Marker diameter in pixels, as Plotly sized it. It applies to every series. */
   markerSize?: number;
 }
 

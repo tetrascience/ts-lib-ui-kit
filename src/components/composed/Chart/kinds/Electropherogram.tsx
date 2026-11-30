@@ -4,6 +4,7 @@ import type { ChartSpec } from "@tetrascience-npm/ts-lib-viz/core";
 
 import { withViz, plot } from "@/components/charts/viz/viz-loader";
 import { VizChart } from "@/components/charts/viz/VizChart";
+import { CHART_COLORS } from "@/utils/colors";
 
 /** Headroom above the tallest peak, so the base letters have room above the traces. */
 const Y_HEADROOM_FACTOR = 1.2;
@@ -17,15 +18,18 @@ const TRACE_WIDTH = 1.5;
 const DEFAULT_WIDTH = 900;
 const DEFAULT_HEIGHT = 600;
 
+/** Tick spacing on the position axis when the caller states none, or states one that cannot be stepped by. */
+const DEFAULT_POSITION_INTERVAL = 10;
+
 /**
- * Okabe-Ito colour-blind-safe defaults, one per base. Each clears 3:1 against both
- * the light and dark surfaces, so the traces stay distinct for deuteranopic readers.
+ * One colour per base, from the kit's categorical chart tokens (`--chart-1` … `--chart-4`),
+ * so the traces follow the theme. The slots are the ones the Plotly chart used.
  */
 const DEFAULT_BASE_COLORS = {
-  A: "#009E73", // bluish green
-  T: "#D55E00", // vermillion
-  G: "#CC79A7", // reddish purple
-  C: "#0072B2", // blue
+  A: CHART_COLORS[0],
+  T: CHART_COLORS[2],
+  G: CHART_COLORS[3],
+  C: CHART_COLORS[1],
 } as const;
 
 interface PeakData {
@@ -173,9 +177,40 @@ function hermite(y0: number, y1: number, m0: number, m1: number, width: number, 
   return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * width * m0 + (3 * t2 - 2 * t3) * y1 + (t3 - t2) * width * m1;
 }
 
+/** Smallest and largest value, found in a loop: spreading a large array into Math.min/max throws. */
+function extent(values: readonly number[]): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return [min, max];
+}
+
+/**
+ * The rows in ascending position, with rows that share a position merged into one that keeps the
+ * tallest reading of each base. A curve needs strictly ascending x: two points at one x have no slope.
+ */
+function mergeByPosition(data: PeakData[]): PeakData[] {
+  const merged: PeakData[] = [];
+  for (const item of [...data].sort((a, b) => a.position - b.position)) {
+    const previous = merged[merged.length - 1];
+    if (previous?.position !== item.position) {
+      merged.push({ ...item });
+      continue;
+    }
+    previous.peakA = Math.max(previous.peakA, item.peakA);
+    previous.peakT = Math.max(previous.peakT, item.peakT);
+    previous.peakG = Math.max(previous.peakG, item.peakG);
+    previous.peakC = Math.max(previous.peakC, item.peakC);
+  }
+  return merged;
+}
+
 /**
  * A smooth curve through every point, sampled densely enough to read as a curve.
- * `xs` must be ascending. The curve passes through each peak exactly.
+ * `xs` must be strictly ascending. The curve passes through each peak exactly.
  */
 function monotoneCurve(xs: number[], ys: number[]): CurvePoint[] {
   if (xs.length < 2) return xs.map((x, k) => ({ x, y: ys[k] }));
@@ -210,8 +245,7 @@ function buildElectropherogramSpec(
   }
   const yMax = maxValue * Y_HEADROOM_FACTOR;
   const positions = data.map((item) => item.position);
-  const minPosition = Math.min(...positions);
-  const maxPosition = Math.max(...positions);
+  const [minPosition, maxPosition] = extent(positions);
 
   // Pad by half a sample step on each side so the outermost peaks are not clipped (SW-2298).
   const step = positions.length > 1 ? (maxPosition - minPosition) / (positions.length - 1) : 1;
@@ -233,13 +267,16 @@ function buildElectropherogramSpec(
     };
   });
 
-  const startPos = Math.ceil(minPosition / positionInterval) * positionInterval;
+  // A step that is zero, negative or not a number would never reach the last position.
+  const interval =
+    Number.isFinite(positionInterval) && positionInterval > 0 ? positionInterval : DEFAULT_POSITION_INTERVAL;
+  const startPos = Math.ceil(minPosition / interval) * interval;
   const tickPositions: number[] = [];
-  for (let pos = startPos; pos <= maxPosition; pos += positionInterval) {
+  for (let pos = startPos; pos <= maxPosition; pos += interval) {
     tickPositions.push(pos);
   }
 
-  const ordered = [...data].sort((a, b) => a.position - b.position);
+  const ordered = mergeByPosition(data);
   const xs = ordered.map((item) => item.position);
   const traceCurve = (pick: (item: PeakData) => number) => monotoneCurve(xs, ordered.map(pick));
   const curves = {
@@ -287,7 +324,7 @@ const ElectropherogramChart: React.FC<ElectropherogramProps> = ({
   data = [],
   width,
   height,
-  positionInterval = 10,
+  positionInterval = DEFAULT_POSITION_INTERVAL,
   colorA = DEFAULT_BASE_COLORS.A,
   colorT = DEFAULT_BASE_COLORS.T,
   colorG = DEFAULT_BASE_COLORS.G,
@@ -324,7 +361,10 @@ const ElectropherogramChart: React.FC<ElectropherogramProps> = ({
   );
 };
 
-const ElectropherogramChartLazy = withViz("ElectropherogramChart", ElectropherogramChart, "trace");
+const ElectropherogramChartLazy = withViz("ElectropherogramChart", ElectropherogramChart, "trace", {
+  width: DEFAULT_WIDTH,
+  height: DEFAULT_HEIGHT,
+});
 
 export { ElectropherogramChartLazy as ElectropherogramChart };
 export type { PeakData, ElectropherogramProps };

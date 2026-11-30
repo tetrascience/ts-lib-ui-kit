@@ -9,23 +9,34 @@ import type {
 } from "@/components/charts/ScatterPlotInteractive/types";
 import type { Brushed, ChartSpec, Palettes, PointShape, Selected } from "@tetrascience-npm/ts-lib-viz/core";
 
-import { DEFAULT_MARKER_SIZE, DEFAULT_SIZE_RANGE } from "@/components/charts/ScatterPlotInteractive/constants";
+import { colorRampFrom } from "@/components/charts/PlateMap/plate-spec";
+import {
+  DEFAULT_COLOR_SCALE,
+  DEFAULT_MARKER_SIZE,
+  DEFAULT_SIZE_RANGE,
+} from "@/components/charts/ScatterPlotInteractive/constants";
 import {
   applySelection,
   calculateRange,
   downsampleData,
   getSelectionMode,
 } from "@/components/charts/ScatterPlotInteractive/utils";
-import { plot, withViz } from "@/components/charts/viz/viz-loader";
+import { palettesFor, plot, withViz } from "@/components/charts/viz/viz-loader";
 import { categoricalPalettes, VizChart } from "@/components/charts/viz/VizChart";
 import { CHART_COLORS } from "@/utils/colors";
 
 /**
+ * Drawn through ts-lib-viz. These props have no ts-lib-viz equivalent, so they are accepted and
+ * ignored:
  *
- * Drawn through ts-lib-viz. Three props have no ts-lib-viz equivalent and are
- * not carried over: `tooltip.content` and `tooltip.enabled` (the tooltip always
- * shows `tooltip.fields`), `showColorBar` (a continuous color always shows its
- * legend), and `colorMapping.colorScale` (the default sequential ramp is used).
+ * - `tooltip.content` and `tooltip.enabled`: the tooltip always shows `tooltip.fields`.
+ * - `showColorBar`: a continuous color always shows its legend.
+ * - A named `colorMapping.colorScale` (a string): the kit's diverging ramp is used. A list of
+ *   stops is drawn as given.
+ * - `shapeMapping.categoryShapes`: ts-lib-viz picks the glyph for each category.
+ * - A `categorical` `sizeMapping` (`categorySizes`): every point draws at the default size.
+ * - `sizeMapping.min` and `sizeMapping.max`: a continuous size spans the data's own range.
+ *
  * A box or lasso is one gesture, so when both are enabled the lasso wins.
  */
 
@@ -58,13 +69,17 @@ const toRadiusRange = (range: readonly [number, number]): [number, number] => [t
 /** Radius added to a selected point, so it draws larger than the points around it. */
 const SELECTED_GROWTH = 3;
 
-/** Categories in the order the rows first show them, which is the order ts-lib-viz numbers them in. */
+/** The level a point's metadata value is filed under. A missing value is the empty level. */
+const categoryOf = (point: ScatterPoint, field: string): string => String(point.metadata?.[field] ?? "");
+
+/**
+ * Categories in the order the rows first show them, which is the order ts-lib-viz numbers them in.
+ * It reads the same level the rows write, so a missing, numeric or boolean value takes a slot of
+ * its own and the colours after it stay on their categories.
+ */
 function firstSeenCategories(points: ScatterPoint[], field: string): string[] {
   const seen = new Set<string>();
-  for (const point of points) {
-    const value = point.metadata?.[field];
-    if (typeof value === "string") seen.add(value);
-  }
+  for (const point of points) seen.add(categoryOf(point, field));
   return [...seen];
 }
 
@@ -120,10 +135,15 @@ const ScatterPlotInteractiveChart: React.FC<ScatterPlotInteractiveProps> = ({
       ),
     [categories, colorMapping],
   );
-  const palettes: Palettes | undefined = useMemo(
-    () => (categoryColors.length > 0 ? categoricalPalettes(categoryColors) : undefined),
-    [categoryColors],
-  );
+  // A continuous color runs along the kit's diverging ramp, or the stops the caller states.
+  const colorScale = colorMapping?.type === "continuous" ? colorMapping.colorScale : undefined;
+  const palettes: Palettes | undefined = useMemo(() => {
+    if (colorMapping?.type === "continuous") {
+      const stops = Array.isArray(colorScale) ? colorScale : DEFAULT_COLOR_SCALE;
+      return { ...palettesFor(), sequential: colorRampFrom(stops) };
+    }
+    return categoryColors.length > 0 ? categoricalPalettes(categoryColors) : undefined;
+  }, [categoryColors, colorMapping?.type, colorScale]);
 
   const colorField = colorMapping?.field;
   const colorIsContinuous = colorMapping?.type === "continuous";
@@ -142,7 +162,7 @@ const ScatterPlotInteractiveChart: React.FC<ScatterPlotInteractiveProps> = ({
         color: colorField
           ? colorIsContinuous
             ? Number(point.metadata?.[colorField])
-            : String(point.metadata?.[colorField] ?? "")
+            : categoryOf(point, colorField)
           : null,
         shape: shapeField ? String(point.metadata?.[shapeField] ?? "") : null,
         size: sizeField ? Number(point.metadata?.[sizeField]) : null,
@@ -277,7 +297,10 @@ const ScatterPlotInteractiveChart: React.FC<ScatterPlotInteractiveProps> = ({
   );
 };
 
-const ScatterPlotInteractiveChartLazy = withViz("ScatterPlotInteractiveChart", ScatterPlotInteractiveChart, "scatter");
+const ScatterPlotInteractiveChartLazy = withViz("ScatterPlotInteractiveChart", ScatterPlotInteractiveChart, "scatter", {
+  width: 800,
+  height: 600,
+});
 
 export { ScatterPlotInteractiveChartLazy as ScatterPlotInteractiveChart };
 export type { ScatterPlotInteractiveProps };

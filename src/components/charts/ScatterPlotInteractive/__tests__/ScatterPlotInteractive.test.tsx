@@ -2,7 +2,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from "vitest";
 
-import { COLORS, DEFAULT_MARKER_SIZE } from "../constants";
+import { COLORS, DEFAULT_COLOR_SCALE, DEFAULT_MARKER_SIZE } from "../constants";
 import { ScatterPlotInteractive } from "../ScatterPlotInteractive";
 
 import type { ScatterPlotInteractiveProps, ScatterPoint, SelectionMode } from "../types";
@@ -436,6 +436,47 @@ describe("continuous color mapping", () => {
     // Categories sort to g1, g2. The palette follows that order.
     expect(lastViz().palettes?.categorical(0)).not.toBe("#abcdef");
     expect(lastViz().palettes?.categorical(1)).toBe("#abcdef");
+  });
+
+  it("gives a missing, numeric or boolean category a palette slot of its own, so later colours stay put", async () => {
+    const mixed: ScatterPoint[] = [
+      { id: 1, x: 0, y: 0, metadata: { group: "A" } },
+      { id: 2, x: 1, y: 1 },
+      { id: 3, x: 2, y: 2, metadata: { group: 7 } },
+      { id: 4, x: 3, y: 3, metadata: { group: "B" } },
+    ];
+    await render({
+      data: mixed,
+      colorMapping: { type: "categorical", field: "group", categoryColors: { A: "#aa0000", B: "#0000bb" } },
+    });
+    // Levels in first-seen order: A, "", "7", B.
+    expect(lastViz().data.map((row) => row.color)).toEqual(["A", "", "7", "B"]);
+    expect(lastViz().palettes?.categorical(0)).toBe("#aa0000");
+    expect(lastViz().palettes?.categorical(3)).toBe("#0000bb");
+  });
+
+  it("runs a continuous color along the kit's diverging ramp by default", async () => {
+    await render({ data, colorMapping: { type: "continuous", field: "v" } });
+    const ramp = lastViz().palettes?.sequential;
+    expect(ramp?.(0).toLowerCase()).toBe(DEFAULT_COLOR_SCALE[0][1].toLowerCase());
+    expect(ramp?.(1).toLowerCase()).toBe(DEFAULT_COLOR_SCALE.at(-1)?.[1].toLowerCase());
+  });
+
+  it("runs a continuous color along the stops the caller states", async () => {
+    await render({
+      data,
+      colorMapping: {
+        type: "continuous",
+        field: "v",
+        colorScale: [
+          [0, "#000000"],
+          [1, "#ffffff"],
+        ],
+      },
+    });
+    const ramp = lastViz().palettes?.sequential;
+    expect(ramp?.(0)).toBe("#000000");
+    expect(ramp?.(1)).toBe("#ffffff");
   });
 
   it("writes a non-primitive metadata value as text, and keeps booleans and missing values", async () => {

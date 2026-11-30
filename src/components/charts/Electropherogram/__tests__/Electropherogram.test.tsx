@@ -8,6 +8,7 @@ import type { ChartSpec, Palettes, VizData } from "@tetrascience-npm/ts-lib-viz/
 import type { Root } from "react-dom/client";
 
 import { loadViz } from "@/components/charts/viz/viz-loader";
+import { CHART_COLORS } from "@/utils/colors";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -136,6 +137,64 @@ describe("Electropherogram", () => {
     );
     const xScale = lastCall().spec.scales?.x;
     expect(xScale?.breaks).toEqual([15, 20]);
+  });
+
+  it.each([0, -5, Number.NaN])(
+    "falls back to the default tick interval for a positionInterval of %s",
+    async (interval) => {
+      await render(
+        <Electropherogram
+          positionInterval={interval}
+          data={[
+            { position: 11, base: "A", peakA: 10, peakT: 0, peakG: 0, peakC: 0 },
+            { position: 24, base: "T", peakA: 0, peakT: 10, peakG: 0, peakC: 0 },
+          ]}
+        />,
+      );
+      expect(lastCall().spec.scales?.x?.breaks).toEqual([20]);
+    },
+  );
+
+  it("draws a long trace, whose positions cannot be spread into Math.min", async () => {
+    const data = Array.from({ length: 150_000 }, (_, index) => ({
+      position: index,
+      peakA: index % 7,
+      peakT: 1,
+      peakG: 1,
+      peakC: 1,
+    }));
+    await render(<Electropherogram positionInterval={50_000} data={data} />);
+    expect(lastCall().spec.scales?.x?.limits).toEqual([-0.5, 149_999.5]);
+  });
+
+  it("merges rows that share a position, so every point on the curve is a number", async () => {
+    await render(
+      <Electropherogram
+        data={[
+          { position: 1, peakA: 10, peakT: 0, peakG: 0, peakC: 0 },
+          { position: 2, peakA: 30, peakT: 0, peakG: 0, peakC: 0 },
+          { position: 2, peakA: 50, peakT: 5, peakG: 0, peakC: 0 },
+          { position: 3, peakA: 10, peakT: 0, peakG: 0, peakC: 0 },
+        ]}
+      />,
+    );
+    const curve = lastCall().spec.layers.find((layer) => layer.kind === "line")?.data as Array<{
+      x: number;
+      y: number;
+    }>;
+    expect(curve.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(true);
+    expect(curve.find((point) => point.x === 2)?.y).toBe(50);
+  });
+
+  it("takes the base colours from the kit's chart palette", async () => {
+    await render(<Electropherogram data={[{ position: 1, base: "A", peakA: 50, peakT: 10, peakG: 10, peakC: 10 }]} />);
+    const lines = lastCall().spec.layers.filter((layer) => layer.kind === "line");
+    expect(lines.map((layer) => layer.style?.color)).toEqual([
+      CHART_COLORS[0],
+      CHART_COLORS[2],
+      CHART_COLORS[3],
+      CHART_COLORS[1],
+    ]);
   });
 
   it("takes the headline, subtitle and axis titles from its label props", async () => {

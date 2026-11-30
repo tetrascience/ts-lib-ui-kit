@@ -9,6 +9,15 @@
  * ts-lib-viz measures for the plot's width, so the wider box is what it draws into.
  */
 @layer ts-ui-kit {
+  /*
+   * The widened plot is wider than the chart's box, and what hangs outside is the empty margin.
+   * Clipping it keeps the chart from giving a scrolling parent a horizontal scrollbar. `clip` makes
+   * no scroll container, so the chart still scrolls with the page.
+   */
+  [data-ts-chart-plot] {
+    overflow-x: clip;
+  }
+
   [data-ts-chart-plot] figure > .flex-col > .flex-1 {
     margin-left: calc(-1 * var(--ts-chart-bleed-left, 0px));
     margin-right: calc(-1 * var(--ts-chart-bleed-right, 0px));

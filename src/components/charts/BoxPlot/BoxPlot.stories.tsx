@@ -456,9 +456,17 @@ export const ContainerFilled: Story = {
       // (not a full re-plot) so the canvas tracks the new width.
       wrapper.style.width = "440px";
       await waitFor(() => {
-        const plot = canvasElement.querySelector("svg[data-viz-panel]") as HTMLElement;
-        expect(plot.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
-        expect(plot.getBoundingClientRect().width).toBeLessThanOrEqual(460);
+        // The chart's box tracks the container. Its SVG runs a few pixels wider, because the empty
+        // margin ts-lib-viz leaves beside the plot is drawn outside the box, so the box is measured.
+        const chart = canvasElement.querySelector("[data-ts-chart-plot]") as HTMLElement;
+        expect(chart.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+        expect(chart.getBoundingClientRect().width).toBeLessThanOrEqual(460);
+        // What is drawn stays inside the container, and the chart never makes it scroll sideways.
+        const drawn = canvasElement.querySelector("svg[data-viz-panel] > g") as SVGGElement;
+        const box = wrapper.getBoundingClientRect();
+        expect(drawn.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.left - 1);
+        expect(drawn.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 1);
+        expect(wrapper.scrollWidth).toBeLessThanOrEqual(wrapper.clientWidth);
       });
     });
   },

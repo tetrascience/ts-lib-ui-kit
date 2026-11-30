@@ -509,9 +509,14 @@ export const ContainerFilled: Story = {
     ),
   ],
   play: async ({ canvasElement, step }) => {
-    /** Width of the chart svg, which Viz sizes to the container through a ResizeObserver. */
-    const chartWidth = () =>
-      canvasElement.querySelector('[data-geom="points"]')?.ownerSVGElement?.getBoundingClientRect().width ?? 0;
+    /**
+     * Width of the chart's box, which tracks the container through a ResizeObserver. The SVG inside
+     * runs a few pixels wider: the empty margin ts-lib-viz leaves beside the plot is drawn outside the box.
+     */
+    const chartWidth = () => {
+      const drawn = canvasElement.querySelector('[data-geom="points"]');
+      return drawn?.closest("[data-ts-chart-plot]")?.getBoundingClientRect().width ?? 0;
+    };
     const wrapper = canvasElement.querySelector('[data-testid="fill-wrapper"]') as HTMLElement;
 
     await step("Chart canvas fills the container width", async () => {
@@ -525,6 +530,8 @@ export const ContainerFilled: Story = {
       await waitFor(() => {
         expect(chartWidth()).toBeGreaterThanOrEqual(420);
         expect(chartWidth()).toBeLessThanOrEqual(460);
+        // The chart never makes its container scroll sideways.
+        expect(wrapper.scrollWidth).toBeLessThanOrEqual(wrapper.clientWidth);
       });
     });
 

@@ -68,6 +68,39 @@ function plotlyDefaults(spec: ChartSpec): ChartSpec {
   return { ...spec, scales: { ...spec.scales, x: axis(spec.scales.x), y: axis(spec.scales.y) } };
 }
 
+/** The gap Viz leaves either side of what it draws, in pixels. */
+interface Bleed {
+  left: number;
+  right: number;
+}
+const NO_BLEED: Bleed = { left: 0, right: 0 };
+
+/**
+ * The element Viz measures for the plot's width, when the legend is stacked above or below it.
+ * A legend beside the plot is left alone, since the plot then ends at the legend and not the edge.
+ * `viz-theme.css` widens the same element.
+ */
+const PLOT_SELECTOR = "figure > .flex-col > .flex-1";
+
+/**
+ * How far each drawing inside `plot` stops short of the sides of its own SVG. Read against the SVG
+ * and not the plot, because Viz redraws a resized plot a frame late and the two disagree until then.
+ */
+function bleedOf(plot: Element): Bleed {
+  let left = Infinity;
+  let right = Infinity;
+  for (const drawing of plot.querySelectorAll("svg > g")) {
+    const box = drawing.parentElement?.getBoundingClientRect();
+    const drawn = drawing.getBoundingClientRect();
+    if (!box || drawn.width === 0) continue;
+    left = Math.min(left, drawn.left - box.left);
+    right = Math.min(right, box.right - drawn.right);
+  }
+  if (left === Infinity) return NO_BLEED;
+  // Whole pixels, so a sub-pixel change in the drawing does not redraw the chart.
+  return { left: Math.max(Math.round(left), 0), right: Math.max(Math.round(right), 0) };
+}
+
 export function VizChart({ spec, data, palettes, width, height, keyField, onSelect, brush, onBrush }: VizChartProps) {
   // Viz draws 320px tall unless the spec states a height, and it does not measure its parent. An
   // omitted height is therefore measured from the wrapper, so the chart fills the space it is given.
@@ -91,24 +124,45 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
   const drawnHeight = useRef<number | undefined>(undefined);
   const [extra, setExtra] = useState(0);
   const filledHeight = fillsParent && measured.height > 0 ? Math.max(measured.height - extra, 0) : undefined;
+
+  // Viz sizes the margins around the plot from an estimate of the tick labels, which leaves a gap
+  // either side of what it draws. The gap is read off the drawing and handed to the stylesheet,
+  // which widens the plot by it, so the axis starts flush with the headline and the legend.
+  const [bleed, setBleed] = useState(NO_BLEED);
+
   // Read after every draw and again when the figure resizes on its own, as a wrapping legend does.
   // Each reading is paired with the height that draw used, so it never compares against a stale one.
-  const measureExtra = useCallback(() => {
+  const observer = useRef<ResizeObserver | null>(null);
+  const measure = useCallback(() => {
     const figure = figureRef.current;
-    if (!figure || drawnHeight.current === undefined) return;
-    setExtra(Math.max(Math.round(figure.offsetHeight) - drawnHeight.current, 0));
+    if (!figure) return;
+    if (drawnHeight.current !== undefined) {
+      setExtra(Math.max(Math.round(figure.offsetHeight) - drawnHeight.current, 0));
+    }
+    const plot = figure.querySelector(PLOT_SELECTOR);
+    if (!plot) return;
+    // Viz redraws the plot on its own when its width changes, and the gap can change with it.
+    observer.current?.observe(plot);
+    const next = bleedOf(plot);
+    setBleed((previous) => (previous.left === next.left && previous.right === next.right ? previous : next));
   }, []);
   useLayoutEffect(() => {
     drawnHeight.current = filledHeight;
-    measureExtra();
+    measure();
   });
   useEffect(() => {
     const figure = figureRef.current;
     if (!figure || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measureExtra);
-    observer.observe(figure);
-    return () => observer.disconnect();
-  }, [measureExtra]);
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(figure);
+    measure();
+    // A web font that arrives after the first draw moves the labels without resizing anything.
+    void document.fonts?.ready.then(() => observer.current && measure());
+    return () => {
+      observer.current?.disconnect();
+      observer.current = null;
+    };
+  }, [measure]);
 
   const resolvedHeight = height ?? filledHeight;
 
@@ -128,7 +182,16 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
       className="relative min-h-0 min-w-0"
     >
       <div className={fillsParent ? "absolute inset-0" : undefined}>
-        <div ref={figureRef}>
+        <div
+          ref={figureRef}
+          data-ts-chart-plot=""
+          style={
+            {
+              "--ts-chart-bleed-left": `${bleed.left}px`,
+              "--ts-chart-bleed-right": `${bleed.right}px`,
+            } as React.CSSProperties
+          }
+        >
           <Viz
             spec={sized}
             data={data}

@@ -15,6 +15,8 @@ $platemap-text-dark: #333;
 
     &--vertical {
       flex-direction: row;
+      // The plot runs to its own edge, so the legend beside it keeps its distance here.
+      column-gap: 14px;
     }
 
     &--horizontal {

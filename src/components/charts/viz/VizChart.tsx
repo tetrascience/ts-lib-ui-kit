@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ChartSpec, Palettes, VizData } from "@tetrascience-npm/ts-lib-viz/core";
 import type { VizProps } from "@tetrascience-npm/ts-lib-viz/react";
@@ -73,7 +73,44 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
   // omitted height is therefore measured from the wrapper, so the chart fills the space it is given.
   const { Viz } = getLoadedViz().react;
   const [wrapperRef, measured] = useElementSize<HTMLDivElement>();
-  const resolvedHeight = height ?? (measured.height > 0 ? measured.height : undefined);
+
+  // Filling only works when the parent has a height to give. In an auto-height parent `100%` is the
+  // chart's own height, so feeding the measurement back to Viz would grow the chart without end.
+  // While filling, the chart is out of flow and the wrapper measures the parent alone. When that
+  // comes to nothing, the chart goes back in flow and Viz draws at its default height.
+  const [parentHasHeight, setParentHasHeight] = useState(true);
+  useLayoutEffect(() => {
+    // A stated height resets the answer, so the next omitted one is measured out of flow again.
+    setParentHasHeight(height !== undefined || (wrapperRef.current?.clientHeight ?? 0) > 0);
+  }, [height, wrapperRef]);
+  const fillsParent = height === undefined && parentHasHeight;
+
+  // Viz reads the spec height as the plot's, and draws the headline and legend on top of it. A
+  // chart that fills its parent takes that extra off, so the whole figure fits the space.
+  const figureRef = useRef<HTMLDivElement>(null);
+  const drawnHeight = useRef<number | undefined>(undefined);
+  const [extra, setExtra] = useState(0);
+  const filledHeight = fillsParent && measured.height > 0 ? Math.max(measured.height - extra, 0) : undefined;
+  // Read after every draw and again when the figure resizes on its own, as a wrapping legend does.
+  // Each reading is paired with the height that draw used, so it never compares against a stale one.
+  const measureExtra = useCallback(() => {
+    const figure = figureRef.current;
+    if (!figure || drawnHeight.current === undefined) return;
+    setExtra(Math.max(Math.round(figure.offsetHeight) - drawnHeight.current, 0));
+  }, []);
+  useLayoutEffect(() => {
+    drawnHeight.current = filledHeight;
+    measureExtra();
+  });
+  useEffect(() => {
+    const figure = figureRef.current;
+    if (!figure || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureExtra);
+    observer.observe(figure);
+    return () => observer.disconnect();
+  }, [measureExtra]);
+
+  const resolvedHeight = height ?? filledHeight;
 
   const sized = useMemo<ChartSpec>(
     () => ({
@@ -87,18 +124,22 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
   return (
     <div
       ref={wrapperRef}
-      style={{ width: width ?? "100%", height: height ?? "100%" }}
+      style={{ width: width ?? "100%", height: height ?? (parentHasHeight ? "100%" : undefined) }}
       className="relative min-h-0 min-w-0"
     >
-      <Viz
-        spec={sized}
-        data={data}
-        palettes={palettes}
-        keyField={keyField}
-        onSelect={onSelect}
-        brush={brush}
-        onBrush={onBrush}
-      />
+      <div className={fillsParent ? "absolute inset-0" : undefined}>
+        <div ref={figureRef}>
+          <Viz
+            spec={sized}
+            data={data}
+            palettes={palettes}
+            keyField={keyField}
+            onSelect={onSelect}
+            brush={brush}
+            onBrush={onBrush}
+          />
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, it, expect, afterEach, vi, beforeAll } from "vitest";
+import { describe, it, expect, afterEach, vi, beforeAll, beforeEach } from "vitest";
 
 import { Chart } from "../Chart";
 
@@ -39,6 +39,11 @@ async function render(element: React.ReactElement) {
 }
 
 const lastCall = (): VizCall => viz.calls[viz.calls.length - 1];
+
+beforeEach(() => {
+  // jsdom lays nothing out. A parent with a height keeps each chart to the one draw a browser gives it.
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+});
 
 afterEach(() => {
   act(() => roots.forEach(({ root }) => root.unmount()));

@@ -78,6 +78,8 @@ describe("ScatterPlot rendering", () => {
   });
 
   it("omits the spec size and fills the container when no size is given", async () => {
+    // jsdom lays nothing out, so the parent's height is stated here.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
     const container = await render({ dataSeries });
     const { spec } = lastViz();
     expect(spec.width).toBeUndefined();
@@ -85,6 +87,15 @@ describe("ScatterPlot rendering", () => {
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper.style.width).toBe("100%");
     expect(wrapper.style.height).toBe("100%");
+  });
+
+  it("draws at the chart's own height when the container has none to fill", async () => {
+    // In an auto-height parent `100%` is the chart's own height, and measuring it would grow the chart.
+    const container = await render({ dataSeries });
+    expect(lastViz().spec.height).toBeUndefined();
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.style.width).toBe("100%");
+    expect(wrapper.style.height).toBe("");
   });
 
   it("applies the x and y ranges as scale limits", async () => {

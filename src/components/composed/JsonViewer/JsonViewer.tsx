@@ -107,8 +107,8 @@ function ToolbarButton({
  *
  * - **Tree** is the kit's `Tree` skinned as code. It inherits the WAI-ARIA tree
  *   keyboard model and renders only what is expanded.
- * - **Code** is the pretty-printed source, highlighted by Shiki, with line
- *   numbers and line folding.
+ * - **Code** is the pretty-printed source in a foldable `CodeBlock`, with line
+ *   numbers.
  *
  * Expansion, selection and search are shared, so switching keeps your place.
  * Give the root a height (`className="h-96"`) and the body scrolls inside it.
@@ -175,7 +175,8 @@ function JsonViewer({
 
   const activeMatchId = matches[activeIndex] ?? null;
 
-  // Brings the active match on screen once its ancestors have rendered.
+  // Brings the active match on screen once its ancestors have rendered. The code view has no
+  // node rows to find and scrolls to the matching line itself.
   React.useEffect(() => {
     if (!activeMatchId) return;
     bodyRef.current
@@ -350,7 +351,11 @@ function JsonViewer({
           </div>
         </div>
 
-        <div ref={bodyRef} data-slot="json-viewer-body" className="min-h-0 flex-1 overflow-auto">
+        <div
+          ref={bodyRef}
+          data-slot="json-viewer-body"
+          className={cn("min-h-0 flex-1", view === "code" ? "overflow-hidden" : "overflow-auto")}
+        >
           <JsonViewContext.Provider value={viewState}>
             {view === "code" ? <JsonCodeView /> : <JsonTreeView />}
           </JsonViewContext.Provider>

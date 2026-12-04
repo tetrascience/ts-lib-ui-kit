@@ -18,9 +18,9 @@ const meta: Meta<typeof JsonViewer> = {
           "**Proof of concept (UXT-52).** A read-only JSON viewer with folding, search, copy-value and copy-path, in two renderings that share one state:",
           "",
           "- **Tree** (option B) skins the kit's `Tree` as code and colours it with the `--shiki-*` tokens. It inherits the WAI-ARIA tree keyboard model and renders only what is expanded.",
-          "- **Code** (option A) is the pretty-printed source tokenized by Shiki, with line numbers and line folding. It owns its own keyboard model.",
+          "- **Code** (option A) is the pretty-printed source in a foldable `CodeBlock`: Shiki highlighting, line numbers and a fold control on every block.",
           "",
-          "Keyboard: arrow keys move and fold, `Enter` selects, `Ctrl/Cmd+C` copies the focused value and `Ctrl/Cmd+Shift+C` its path.",
+          "Tree keyboard: arrow keys move and fold, `Enter` selects, `Ctrl/Cmd+C` copies the focused value and `Ctrl/Cmd+Shift+C` its path. In the code view each fold control is a button.",
         ].join("\n"),
       },
     },
@@ -65,37 +65,35 @@ export const TreeView: Story = {
   },
 };
 
-/** Option A: Shiki-highlighted source with line numbers and line folding. */
+/** Option A: the pretty-printed source in a foldable `CodeBlock`, with line numbers. */
 export const CodeView: Story = {
   args: { defaultView: "code" },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
-    const lineOf = (name: RegExp) => canvas.getByRole("treeitem", { name });
+    const lineNumbers = () =>
+      [...canvasElement.querySelectorAll("[data-slot=code-block-line-number]")].map((element) => element.textContent);
 
     await step("Renders numbered source lines", async () => {
-      await expect(canvas.getByRole("tree", { name: "JSON document" })).toBeInTheDocument();
-      const numbers = canvasElement.querySelectorAll("[data-slot=json-viewer-line-number]");
-      await expect(numbers[0]).toHaveTextContent("1");
+      await waitFor(() => expect(lineNumbers().slice(0, 3)).toEqual(["1", "2", "3"]));
     });
 
-    await step("Arrow keys fold and unfold the focused line", async () => {
-      const source = lineOf(/^\s*"source"/);
-      source.focus();
-      await expect(source).toHaveAttribute("aria-expanded", "true");
-      await userEvent.keyboard("{ArrowLeft}");
-      await expect(source).toHaveAttribute("aria-expanded", "false");
-      await expect(within(source).getByText("3 items")).toBeInTheDocument();
-      await userEvent.keyboard("{ArrowRight}");
-      await expect(source).toHaveAttribute("aria-expanded", "true");
+    await step("A container that starts collapsed is a folded line", async () => {
+      await expect(canvas.getByRole("button", { name: "Unfold line 7" })).toHaveAttribute("aria-expanded", "false");
+      await expect(lineNumbers()).not.toContain("8");
     });
 
-    await step("Folding keeps the original line numbers", async () => {
-      const source = lineOf(/^\s*"source"/);
-      source.focus();
-      await userEvent.keyboard("{ArrowLeft}{ArrowDown}");
-      const focused = canvasElement.ownerDocument.activeElement;
-      await expect(focused).toHaveAccessibleName(/"id":\s*"a8af58ce/);
-      await expect(focused?.querySelector("[data-slot=json-viewer-line-number]")).toHaveTextContent("14");
+    await step("Folding hides the block and keeps the original line numbers", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Fold line 4" }));
+      await expect(canvas.getByRole("button", { name: "Unfold line 4" })).toHaveAttribute("aria-expanded", "false");
+      const numbers = lineNumbers();
+      await expect(numbers.slice(3, 5)).toEqual(["4", "14"]);
+    });
+
+    await step("Unfolding restores it, and the tree view sees the same state", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Unfold line 4" }));
+      await expect(lineNumbers()).toContain("5");
+      await userEvent.click(canvas.getByRole("radio", { name: "Tree" }));
+      await expect(canvas.getByRole("treeitem", { name: /^source/ })).toHaveAttribute("aria-expanded", "true");
     });
   },
 };
@@ -134,7 +132,7 @@ export const Search: Story = {
     await step("The same search carries over to the code view", async () => {
       await userEvent.click(canvas.getByRole("radio", { name: "Code" }));
       await waitFor(() =>
-        expect(canvasElement.querySelectorAll("[data-slot=json-viewer-match]").length).toBeGreaterThanOrEqual(4),
+        expect(canvasElement.querySelectorAll("[data-slot=code-block-match]").length).toBeGreaterThanOrEqual(4),
       );
     });
 

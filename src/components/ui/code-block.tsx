@@ -1,7 +1,8 @@
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { useControllableState } from "@radix-ui/react-use-controllable-state";
+import { CheckIcon, ChevronRightIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, CopyIcon } from "lucide-react";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { BundledLanguage, ThemedToken } from "shiki";
 
 import { Button } from "@/components/ui/button";
@@ -81,11 +82,52 @@ const LineSpan = ({ keyedLine, showLineNumbers }: { keyedLine: KeyedLine; showLi
 );
 
 // Types
-type CodeBlockProps = ComponentProps<"div"> & {
-  code: string;
-  language: BundledLanguage;
-  showLineNumbers?: boolean;
-};
+type CodeBlockProps = ComponentProps<"div"> &
+  CodeBlockLineOptions & {
+    code: string;
+    language: BundledLanguage;
+    showLineNumbers?: boolean;
+    /**
+     * Adds a fold control to every line that opens an indented block. Ranges come from
+     * indentation, so this works for any language but expects formatted code.
+     */
+    foldable?: boolean;
+    /** Line numbers (1-based) of the folded blocks' first lines (controlled). */
+    foldedLines?: ReadonlySet<number>;
+    /** Initially folded lines (uncontrolled). */
+    defaultFoldedLines?: ReadonlySet<number>;
+    onFoldedLinesChange?: (foldedLines: Set<number>) => void;
+  };
+
+/** Per-line presentation shared by `CodeBlock` and a hand-placed `CodeBlockContent`. */
+interface CodeBlockLineOptions {
+  /** Line numbers (1-based) drawn with a highlighted background. */
+  highlightLines?: readonly number[];
+  /** Marks every case-insensitive occurrence of this text. */
+  highlightText?: string;
+  /** Accessible name of the control that folds the block starting at `line`. */
+  foldLineLabel?: (line: number) => string;
+  /** Accessible name of the control that unfolds the block starting at `line`. */
+  unfoldLineLabel?: (line: number) => string;
+}
+
+/** A foldable block. Line numbers are 1-based. */
+export interface CodeFoldRange {
+  /** The line that opens the block and stays visible when it is folded. */
+  start: number;
+  /** The last line of the block's body. */
+  end: number;
+  /** The closing-bracket line right after the body, if there is one; it joins the folded line. */
+  close: number | null;
+  /** How many blocks enclose this one. */
+  depth: number;
+}
+
+interface CodeBlockFoldState {
+  ranges: CodeFoldRange[];
+  foldedLines: ReadonlySet<number>;
+  setFoldedLines: (foldedLines: Set<number>) => void;
+}
 
 interface TokenizedCode {
   tokens: ThemedToken[][];
@@ -95,6 +137,8 @@ interface TokenizedCode {
 
 interface CodeBlockContextType {
   code: string;
+  /** Present only while the enclosing `CodeBlock` is `foldable`. */
+  fold?: CodeBlockFoldState;
 }
 
 // Context
@@ -106,7 +150,7 @@ const CodeBlockContext = createContext<CodeBlockContextType>({
 // variable backed by the design-token palette (defined in index.tailwind.css
 // for :root and .dark), so code colors follow the active theme and meet
 // WCAG AA contrast on --shiki-bg in both modes.
-export const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
+const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
   "github-light": {
     "#24292e": "var(--shiki-fg)",
     "#6a737d": "var(--shiki-comment)",
@@ -140,13 +184,10 @@ const tokensCache = new Map<string, TokenizedCode>();
 // Subscribers for async token updates
 const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
 
-const CACHE_KEY_SLICE_LENGTH = 100;
-
-const getTokensCacheKey = (code: string, language: BundledLanguage) => {
-  const start = code.slice(0, CACHE_KEY_SLICE_LENGTH);
-  const end = code.length > CACHE_KEY_SLICE_LENGTH ? code.slice(-CACHE_KEY_SLICE_LENGTH) : "";
-  return `${language}:${code.length}:${start}:${end}`;
-};
+// Keyed on the whole text. A digest of the length plus the first and last hundred characters
+// collides for documents that differ only in the middle (two records with different ids), and a
+// collision renders the other document's tokens, text included.
+const getTokensCacheKey = (code: string, language: BundledLanguage) => `${language}:${code}`;
 
 // Create raw tokens for immediate display while highlighting loads
 const createRawTokens = (code: string): TokenizedCode => ({
@@ -270,6 +311,248 @@ const CodeBlockBody = memo(
 
 CodeBlockBody.displayName = "CodeBlockBody";
 
+/* -------------------------------------------------------------------------------------------------
+ * Folding
+ * -----------------------------------------------------------------------------------------------*/
+
+const CLOSING_BRACKET = /^[\])}]/;
+
+/**
+ * Foldable blocks of `code`, derived from indentation the way an editor does without a language
+ * server: a line opens a block when the lines after it are indented further. Blank lines belong to
+ * the block they sit in. Works for any language; minified or unindented code simply has no ranges.
+ */
+export function getCodeFoldRanges(code: string): CodeFoldRange[] {
+  const lines = code.split("\n");
+  const ranges: CodeFoldRange[] = [];
+  const open: { start: number; indent: number; depth: number }[] = [];
+  let lastContentLine = 0;
+
+  const closeBlocks = (indent: number, line: number, text: string) => {
+    while (open.length > 0 && open[open.length - 1].indent >= indent) {
+      const block = open.pop();
+      if (!block || lastContentLine <= block.start) continue;
+      const closes = block.indent === indent && CLOSING_BRACKET.test(text);
+      ranges.push({ start: block.start, end: lastContentLine, close: closes ? line : null, depth: block.depth });
+    }
+  };
+
+  for (const [index, raw] of lines.entries()) {
+    const text = raw.trimStart();
+    if (text === "") continue;
+    const indent = raw.length - text.length;
+    closeBlocks(indent, index + 1, text);
+    open.push({ start: index + 1, indent, depth: open.length });
+    lastContentLine = index + 1;
+  }
+  closeBlocks(-1, lines.length + 1, "");
+
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The lines "fold all" folds. When one block wraps the whole document (the root object of a JSON
+ * file) it stays open and everything inside it folds; otherwise every top-level block folds.
+ */
+export function getFoldAllLines(ranges: readonly CodeFoldRange[]): Set<number> {
+  const roots = ranges.filter((range) => range.depth === 0);
+  const nested = ranges.filter((range) => range.depth === 1);
+  const targets = roots.length === 1 && nested.length > 0 ? nested : roots;
+  return new Set(targets.map((range) => range.start));
+}
+
+const defaultFoldLineLabel = (line: number) => `Fold line ${line}`;
+const defaultUnfoldLineLabel = (line: number) => `Unfold line ${line}`;
+
+/** Start/end offsets of every case-insensitive occurrence of `query` in `text`. */
+const findTextRanges = (text: string, query: string): [number, number][] => {
+  const needle = query.toLowerCase();
+  if (!needle) return [];
+  const haystack = text.toLowerCase();
+  const found: [number, number][] = [];
+  let from = haystack.indexOf(needle);
+  while (from !== -1) {
+    found.push([from, from + needle.length]);
+    from = haystack.indexOf(needle, from + needle.length);
+  }
+  return found;
+};
+
+/** Drops a line's leading whitespace, for the closing bracket appended to a folded line. */
+const trimLeadingWhitespace = (tokens: ThemedToken[]): ThemedToken[] => {
+  const first = tokens.findIndex((token) => token.content.trim() !== "");
+  if (first === -1) return [];
+  const [head, ...rest] = tokens.slice(first);
+  return [{ ...head, content: head.content.trimStart() }, ...rest];
+};
+
+/** A line's tokens, split wherever a highlighted occurrence starts or ends so a hit can span tokens. */
+const LineTokens = ({ tokens, highlightText }: { tokens: ThemedToken[]; highlightText: string }) => {
+  const hits = findTextRanges(tokens.map((token) => token.content).join(""), highlightText);
+  if (hits.length === 0) {
+    let offset = 0;
+    return tokens.map((token) => {
+      const key = offset;
+      offset += token.content.length;
+      return <TokenSpan key={key} token={token} />;
+    });
+  }
+
+  const parts: ReactNode[] = [];
+  let tokenStart = 0;
+  for (const token of tokens) {
+    const tokenEnd = tokenStart + token.content.length;
+    let cursor = tokenStart;
+    const slice = (from: number, to: number) => token.content.slice(from - tokenStart, to - tokenStart);
+    for (const [start, end] of hits) {
+      if (end <= cursor || start >= tokenEnd) continue;
+      const hitStart = Math.max(start, cursor);
+      const hitEnd = Math.min(end, tokenEnd);
+      if (hitStart > cursor) {
+        parts.push(<TokenSpan key={cursor} token={{ ...token, content: slice(cursor, hitStart) }} />);
+      }
+      parts.push(
+        <span
+          key={hitStart}
+          data-slot="code-block-match"
+          className="bg-selected text-selected-foreground ring-selected-border rounded-[3px] ring-1"
+        >
+          {slice(hitStart, hitEnd)}
+        </span>,
+      );
+      cursor = hitEnd;
+    }
+    if (cursor < tokenEnd) {
+      parts.push(<TokenSpan key={cursor} token={{ ...token, content: slice(cursor, tokenEnd) }} />);
+    }
+    tokenStart = tokenEnd;
+  }
+  return parts;
+};
+
+interface CodeBlockRichBodyProps extends CodeBlockLineOptions {
+  tokenized: TokenizedCode;
+  showLineNumbers: boolean;
+  fold: CodeBlockFoldState | undefined;
+}
+
+/**
+ * The body used when lines need more than text: fold controls, highlighted lines or highlighted
+ * occurrences. Each line is its own row with a sticky gutter, and folded lines are simply not
+ * rendered. The plain `CodeBlockBody` stays the default path, untouched.
+ */
+const CodeBlockRichBody = ({
+  tokenized,
+  showLineNumbers,
+  fold,
+  highlightLines,
+  highlightText = "",
+  foldLineLabel = defaultFoldLineLabel,
+  unfoldLineLabel = defaultUnfoldLineLabel,
+}: CodeBlockRichBodyProps) => {
+  const lines = tokenized.tokens;
+  const highlighted = useMemo(() => new Set(highlightLines), [highlightLines]);
+  const rangeByStart = useMemo(
+    () => new Map((fold?.ranges ?? []).map((range) => [range.start, range])),
+    [fold?.ranges],
+  );
+
+  // Folding is a skip: a folded opener jumps past its body, and past its closing line when that
+  // line has been joined onto it.
+  const rows = useMemo(() => {
+    const visible: { line: number; range: CodeFoldRange | undefined; folded: boolean }[] = [];
+    for (let line = 1; line <= lines.length; line += 1) {
+      const range = rangeByStart.get(line);
+      const folded = range !== undefined && (fold?.foldedLines.has(line) ?? false);
+      visible.push({ line, range, folded });
+      if (range && folded) line = range.close ?? range.end;
+    }
+    return visible;
+  }, [lines.length, rangeByStart, fold?.foldedLines]);
+
+  const toggle = (line: number) => {
+    if (!fold) return;
+    const next = new Set(fold.foldedLines);
+    if (next.has(line)) next.delete(line);
+    else next.add(line);
+    fold.setFoldedLines(next);
+  };
+
+  const numberWidth = `${Math.max(String(lines.length).length, 2)}ch`;
+
+  return (
+    <pre className="!bg-[var(--shiki-bg)] !text-[var(--shiki-fg)] m-0 py-4 text-sm">
+      <code className="block w-max min-w-full font-mono text-sm">
+        {rows.map(({ line, range, folded }) => {
+          const closeTokens = folded && range?.close ? trimLeadingWhitespace(lines[range.close - 1] ?? []) : [];
+          return (
+            <span
+              key={line}
+              data-slot="code-block-line"
+              data-line={line}
+              data-highlighted={highlighted.has(line) || undefined}
+              className={cn("flex min-h-5 w-full bg-[var(--shiki-bg)]", highlighted.has(line) && "bg-accent")}
+            >
+              {/* Sticky, on the row's own background, so numbers and fold controls stay put while a
+                  long line scrolls sideways underneath them. */}
+              <span className="sticky left-0 z-10 flex shrink-0 items-center bg-inherit pr-2 pl-4 select-none">
+                {showLineNumbers ? (
+                  <span
+                    data-slot="code-block-line-number"
+                    aria-hidden="true"
+                    style={{ width: numberWidth }}
+                    className="text-muted-foreground/50 text-right tabular-nums"
+                  >
+                    {line}
+                  </span>
+                ) : null}
+                {fold && range ? (
+                  <button
+                    type="button"
+                    data-slot="code-block-fold"
+                    aria-expanded={!folded}
+                    aria-label={(folded ? unfoldLineLabel : foldLineLabel)(line)}
+                    onClick={() => toggle(line)}
+                    className="text-muted-foreground hover:text-foreground focus-visible:ring-ring ml-1 flex size-5 items-center justify-center rounded-sm outline-none focus-visible:ring-1"
+                  >
+                    <ChevronRightIcon
+                      className={cn(
+                        "size-3.5 transition-transform motion-reduce:transition-none",
+                        !folded && "rotate-90",
+                      )}
+                    />
+                  </button>
+                ) : null}
+                {fold && !range ? <span className="ml-1 size-5" /> : null}
+              </span>
+              <span className="flex-1 pr-4 whitespace-pre">
+                <LineTokens tokens={lines[line - 1] ?? []} highlightText={highlightText} />
+                {folded ? (
+                  <>
+                    {/* A pointer shortcut for the fold control beside the line number, which is the
+                        one a keyboard or screen reader uses. */}
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      data-slot="code-block-folded"
+                      onClick={() => toggle(line)}
+                      className="bg-muted text-muted-foreground hover:text-foreground mx-1 inline-flex h-4 items-center rounded-sm px-1 align-middle text-[11px] leading-none"
+                    >
+                      …
+                    </button>
+                    <LineTokens tokens={closeTokens} highlightText="" />
+                  </>
+                ) : null}
+              </span>
+            </span>
+          );
+        })}
+      </code>
+    </pre>
+  );
+};
+
 const CodeBlockContainer = ({ className, language, style, ...props }: ComponentProps<"div"> & { language: string }) => (
   <div
     className={cn("group relative w-full overflow-hidden rounded-md border bg-background text-foreground", className)}
@@ -337,11 +620,18 @@ export const CodeBlockContent = ({
   code,
   language,
   showLineNumbers = false,
-}: {
+  highlightLines,
+  highlightText,
+  foldLineLabel,
+  unfoldLineLabel,
+}: CodeBlockLineOptions & {
   code: string;
   language: BundledLanguage;
   showLineNumbers?: boolean;
 }) => {
+  const { fold } = useContext(CodeBlockContext);
+  const rich = fold !== undefined || Boolean(highlightText) || (highlightLines?.length ?? 0) > 0;
+
   // Memoized raw tokens for immediate display
   const rawTokens = useMemo(() => createRawTokens(code), [code]);
 
@@ -376,19 +666,65 @@ export const CodeBlockContent = ({
 
   return (
     <div className="relative overflow-auto" tabIndex={0}>
-      <CodeBlockBody showLineNumbers={showLineNumbers} tokenized={tokenized} />
+      {rich ? (
+        <CodeBlockRichBody
+          fold={fold}
+          foldLineLabel={foldLineLabel}
+          highlightLines={highlightLines}
+          highlightText={highlightText}
+          showLineNumbers={showLineNumbers}
+          tokenized={tokenized}
+          unfoldLineLabel={unfoldLineLabel}
+        />
+      ) : (
+        <CodeBlockBody showLineNumbers={showLineNumbers} tokenized={tokenized} />
+      )}
     </div>
   );
 };
 
-const CodeBlock = ({ code, language, showLineNumbers = false, className, children, ...props }: CodeBlockProps) => {
-  const contextValue = useMemo(() => ({ code }), [code]);
+const NO_FOLDED_LINES: ReadonlySet<number> = new Set();
+
+const CodeBlock = ({
+  code,
+  language,
+  showLineNumbers = false,
+  foldable = false,
+  foldedLines: foldedLinesProp,
+  defaultFoldedLines,
+  onFoldedLinesChange,
+  highlightLines,
+  highlightText,
+  foldLineLabel,
+  unfoldLineLabel,
+  className,
+  children,
+  ...props
+}: CodeBlockProps) => {
+  const [foldedLines = NO_FOLDED_LINES, setFoldedLines] = useControllableState<ReadonlySet<number>>({
+    prop: foldedLinesProp,
+    defaultProp: defaultFoldedLines ?? NO_FOLDED_LINES,
+    onChange: (next) => onFoldedLinesChange?.(new Set(next)),
+  });
+  const ranges = useMemo(() => (foldable ? getCodeFoldRanges(code) : []), [foldable, code]);
+  const contextValue = useMemo<CodeBlockContextType>(
+    () => ({ code, fold: foldable ? { ranges, foldedLines, setFoldedLines } : undefined }),
+    [code, foldable, ranges, foldedLines, setFoldedLines],
+  );
 
   return (
     <CodeBlockContext.Provider value={contextValue}>
       <CodeBlockContainerWithRef className={className} language={language} {...props}>
         {children}
-        <CodeBlockContent code={code} language={language} showLineNumbers={showLineNumbers} />
+        <CodeBlockContent
+          code={code}
+          foldLineLabel={foldLineLabel}
+          highlightLines={highlightLines}
+          highlightText={highlightText}
+          language={language}
+          showLineNumbers={showLineNumbers}
+          unfoldLineLabel={unfoldLineLabel}
+        />
       </CodeBlockContainerWithRef>
     </CodeBlockContext.Provider>
   );
@@ -460,6 +796,53 @@ const CodeBlockCopyButton = ({
 // React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.
 const CodeBlockCopyButtonWithRef = withRef("CodeBlockCopyButton", CodeBlockCopyButton);
 export { CodeBlockCopyButtonWithRef as CodeBlockCopyButton };
+
+export type CodeBlockFoldButtonProps = ComponentProps<typeof Button> & {
+  /** Accessible name while there is something left to fold. */
+  foldAllLabel?: string;
+  /** Accessible name once everything is folded. */
+  unfoldAllLabel?: string;
+};
+
+/**
+ * Header action for a `foldable` code block: folds every block, or unfolds them all once they are.
+ * Renders nothing outside a foldable `CodeBlock`.
+ */
+const CodeBlockFoldButton = ({
+  foldAllLabel = "Fold all",
+  unfoldAllLabel = "Unfold all",
+  children,
+  className,
+  onClick,
+  ...props
+}: CodeBlockFoldButtonProps) => {
+  const { fold } = useContext(CodeBlockContext);
+  const targets = useMemo(() => getFoldAllLines(fold?.ranges ?? []), [fold?.ranges]);
+  if (!fold || targets.size === 0) return null;
+
+  const allFolded = [...targets].every((line) => fold.foldedLines.has(line));
+  const Icon = allFolded ? ChevronsUpDownIcon : ChevronsDownUpIcon;
+
+  return (
+    <Button
+      aria-label={allFolded ? unfoldAllLabel : foldAllLabel}
+      className={cn("shrink-0", className)}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) fold.setFoldedLines(allFolded ? new Set() : targets);
+      }}
+      size="icon"
+      variant="ghost"
+      {...props}
+    >
+      {children ?? <Icon size={14} />}
+    </Button>
+  );
+};
+
+// React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.
+const CodeBlockFoldButtonWithRef = withRef("CodeBlockFoldButton", CodeBlockFoldButton);
+export { CodeBlockFoldButtonWithRef as CodeBlockFoldButton };
 
 export type CodeBlockLanguageSelectorProps = ComponentProps<typeof Select>;
 

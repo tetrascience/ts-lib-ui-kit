@@ -40,6 +40,9 @@ export interface JsonViewerLabels {
   expandedToDepth?: (depth: number) => string;
   /** Footer text while no node is selected. */
   noSelection?: string;
+  /** Accessible names of the code view's fold controls. */
+  foldLine?: (line: number) => string;
+  unfoldLine?: (line: number) => string;
 }
 
 export const DEFAULT_JSON_VIEWER_LABELS = {
@@ -64,6 +67,8 @@ export const DEFAULT_JSON_VIEWER_LABELS = {
   copiedPath: "Path copied",
   expandedToDepth: (depth) => `Large document: expanded to depth ${depth}`,
   noSelection: "Select a node to see its path",
+  foldLine: (line) => `Fold line ${line}`,
+  unfoldLine: (line) => `Unfold line ${line}`,
 } satisfies Required<JsonViewerLabels>;
 
 export type ResolvedJsonViewerLabels = Required<JsonViewerLabels>;

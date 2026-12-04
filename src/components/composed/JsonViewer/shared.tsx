@@ -174,7 +174,7 @@ export function FoldedPlaceholder() {
 export function ItemCount({ node }: { node: JsonNode }) {
   const { labels } = useJsonView();
   return (
-    <span data-slot="json-viewer-count" className="text-muted-foreground ml-2 font-sans text-xs italic">
+    <span data-slot="json-viewer-count" className="ml-2 font-sans text-xs text-[var(--shiki-comment)] italic">
       {labels.itemCount(node.children.length)}
     </span>
   );

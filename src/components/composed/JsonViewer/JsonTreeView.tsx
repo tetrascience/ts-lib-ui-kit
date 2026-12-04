@@ -176,7 +176,7 @@ function JsonTreeBucket({ parent, start }: { parent: JsonNode; start: number }) 
   return (
     <TreeItem id={id} hasChildren>
       <TreeItemLabel size="sm" className={ROW_CLASS}>
-        <span className="text-muted-foreground block truncate">
+        <span className="block truncate text-[var(--shiki-comment)]">
           <BucketGuides />[{start} … {end - 1}]
         </span>
       </TreeItemLabel>

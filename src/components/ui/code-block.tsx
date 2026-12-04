@@ -501,7 +501,9 @@ const CodeBlockRichBody = ({
                     data-slot="code-block-line-number"
                     aria-hidden="true"
                     style={{ width: numberWidth }}
-                    className="text-muted-foreground/50 text-right tabular-nums"
+                    // Real text, unlike the plain body's `::before` counters, so it has to meet AA contrast:
+                    // the comment token colour does, on `--shiki-bg`, in both themes.
+                    className="text-right text-[var(--shiki-comment)] tabular-nums"
                   >
                     {line}
                   </span>

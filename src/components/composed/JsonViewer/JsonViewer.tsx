@@ -290,7 +290,7 @@ function JsonViewer({
                 <span
                   data-slot="json-viewer-match-count"
                   aria-live="polite"
-                  className="px-1 text-xs font-normal whitespace-nowrap tabular-nums"
+                  className="text-foreground px-1 text-xs font-normal whitespace-nowrap tabular-nums"
                 >
                   {matchSummary}
                 </span>

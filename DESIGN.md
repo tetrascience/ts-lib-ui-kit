@@ -119,6 +119,7 @@ import {
 | `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter       | Stable |
 | `DataTable`              | Data Display       | —                          | TanStack Table wrapper, pagination, column toggle        | In Dev |
 | `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
+| `JsonViewer`             | Data Display       | —                          | Foldable JSON viewer, Tree + Shiki code views (POC)      | In Dev |
 | `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |
 | `Snippet`                | Data Display       | —                          | Copy-to-clipboard command box, built on InputGroup       | Stable |
 | `Table`                  | Data Display       | `table`                    | —                                                        | Stable |

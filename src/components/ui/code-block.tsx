@@ -106,7 +106,7 @@ const CodeBlockContext = createContext<CodeBlockContextType>({
 // variable backed by the design-token palette (defined in index.tailwind.css
 // for :root and .dark), so code colors follow the active theme and meet
 // WCAG AA contrast on --shiki-bg in both modes.
-const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
+export const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
   "github-light": {
     "#24292e": "var(--shiki-fg)",
     "#6a737d": "var(--shiki-comment)",

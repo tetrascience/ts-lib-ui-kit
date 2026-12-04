@@ -42,6 +42,13 @@ describe("buildJsonTree", () => {
     expect(tree.maxDepth).toBe(3);
   });
 
+  it("shows values JSON cannot hold as text or numbers instead of failing", () => {
+    const tree = buildJsonTree({ big: 12345678901234567890n, missing: undefined, handler: Symbol.for("x") });
+    expect(tree.byId.get("$/big")?.kind).toBe("number");
+    expect(tree.byId.get("$/missing")?.kind).toBe("null");
+    expect(tree.byId.get("$/handler")?.kind).toBe("string");
+  });
+
   it("treats a primitive root as a single node", () => {
     const tree = buildJsonTree("just text");
     expect(tree.nodes).toHaveLength(1);

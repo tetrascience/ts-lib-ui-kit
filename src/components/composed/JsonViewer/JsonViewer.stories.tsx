@@ -1,9 +1,12 @@
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { JsonViewer } from "./JsonViewer";
 import { activityLogEvent, buildLargeDocument } from "./JsonViewer.fixtures";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+
+import { Button } from "@/components/ui/button";
 
 const largeDocument = buildLargeDocument();
 
@@ -159,9 +162,125 @@ export const LargeDocument: Story = {
       await expect(canvas.getByRole("treeitem", { name: "[1400 … 1499]" })).toBeInTheDocument();
     });
 
+    await step("Opening a bucket renders just its hundred records", async () => {
+      const bucket = canvas.getByRole("treeitem", { name: "[100 … 199]" });
+      await userEvent.click(within(bucket).getByText("[100 … 199]"));
+      await expect(bucket).toHaveAttribute("aria-expanded", "true");
+      await expect(within(bucket).getAllByRole("treeitem")).toHaveLength(100);
+    });
+
     await step("Expand all is capped and reports the depth it reached", async () => {
       await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
       await expect(canvas.getByRole("status")).toHaveTextContent("Large document: expanded to depth 2");
+    });
+  },
+};
+
+/** Stands in for the system clipboard, which a test browser does not grant. */
+function stubClipboard(writeText: (text: string) => Promise<void>) {
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  return () => Reflect.deleteProperty(navigator, "clipboard");
+}
+
+/**
+ * Three ways to copy: the whole document from the toolbar, one node's value or path from the
+ * buttons that appear on its row, and the same two from the keyboard (`Ctrl/Cmd+C`, with `Shift`
+ * for the path). The footer confirms each copy.
+ */
+export const CopyActions: Story = {
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const writeText = fn(async (_text: string) => {});
+    const restoreClipboard = stubClipboard(writeText);
+    const status = canvas.getByRole("status");
+    const row = canvas.getByRole("treeitem", { name: /^org_slug/ });
+    const rowAction = (title: string) => {
+      const button = row.querySelector<HTMLElement>(`[data-slot=json-viewer-row-actions] [title="${title}"]`);
+      if (!button) throw new Error(`No "${title}" action on the row`);
+      return button;
+    };
+
+    try {
+      await step("The toolbar copies the whole document, pretty-printed", async () => {
+        await userEvent.click(canvas.getByRole("button", { name: "Copy JSON" }));
+        await waitFor(() => expect(status).toHaveTextContent("JSON copied"));
+        await expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(activityLogEvent, null, 2));
+      });
+
+      await step("A row's actions copy its value and its path without selecting it", async () => {
+        await userEvent.click(rowAction("Copy value"));
+        await waitFor(() => expect(status).toHaveTextContent("Value copied"));
+        await expect(writeText).toHaveBeenLastCalledWith("access-groups-demo");
+
+        await userEvent.click(rowAction("Copy path"));
+        await waitFor(() => expect(status).toHaveTextContent("Path copied"));
+        await expect(writeText).toHaveBeenLastCalledWith("$.org_slug");
+        await expect(row).toHaveAttribute("aria-selected", "false");
+      });
+
+      await step("The keyboard copies the focused node: a container as JSON, with Shift its path", async () => {
+        const actor = canvas.getByRole("treeitem", { name: /^actor/ });
+        actor.focus();
+        await userEvent.keyboard("{Control>}c{/Control}");
+        await waitFor(() =>
+          expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(activityLogEvent.actor, null, 2)),
+        );
+        await userEvent.keyboard("{Control>}{Shift>}C{/Shift}{/Control}");
+        await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("$.actor"));
+      });
+
+      await step("The footer copies the selected node's path", async () => {
+        await userEvent.click(canvas.getByText("tenant_id"));
+        await userEvent.click(canvas.getByRole("button", { name: "Copy path" }));
+        await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("$.tenant_id"));
+      });
+
+      await step("A refused clipboard write is not announced as a copy", async () => {
+        writeText.mockRejectedValueOnce(new Error("denied"));
+        // The previous confirmation clears itself after two seconds.
+        await waitFor(() => expect(status).toBeEmptyDOMElement(), { timeout: 4000 });
+        await userEvent.click(rowAction("Copy value"));
+        await waitFor(() => expect(writeText).toHaveBeenCalledTimes(7));
+        await expect(status).toBeEmptyDOMElement();
+      });
+    } finally {
+      restoreClipboard();
+    }
+  },
+};
+
+/** A new `value` starts from a clean slate: default expansion, no selection, no search. */
+export const ChangingDocument: Story = {
+  render: () => {
+    const [document, setDocument] = useState<unknown>(activityLogEvent);
+    return (
+      <div className="flex max-w-3xl flex-col gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => setDocument({ status: "complete", attempts: 2 })}
+        >
+          Load next record
+        </Button>
+        <JsonViewer value={document} className="h-[26rem]" />
+      </div>
+    );
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+
+    await step("Search and select in the first document", async () => {
+      await userEvent.type(canvas.getByRole("searchbox", { name: "Search JSON" }), "login");
+      await userEvent.click(canvas.getByText("org_slug"));
+      await expect(canvasElement.querySelector("[data-slot=json-viewer-path]")).toHaveTextContent("$.org_slug");
+    });
+
+    await step("Loading another document clears the search and the selection", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Load next record" }));
+      await expect(canvas.getByRole("treeitem", { name: /^attempts/ })).toBeInTheDocument();
+      await expect(canvas.getByRole("searchbox", { name: "Search JSON" })).toHaveValue("");
+      await expect(canvasElement.querySelector("[data-slot=json-viewer-path]")).toBeNull();
     });
   },
 };

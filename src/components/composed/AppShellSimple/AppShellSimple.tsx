@@ -343,7 +343,18 @@ export function AppShellSimple({
           data-nav-state={navState}
           className={cn(
             "[grid-area:nav] relative min-h-0 flex flex-col shrink-0 bg-sidebar h-full transition-[width] duration-200",
-            isHidden ? "overflow-hidden" : "border-r border-sidebar-border",
+            // The divider is an overlay rather than `border-r`: under
+            // `box-sizing: border-box` a 1px border is taken out of
+            // `NAV_WIDTH`, so the 48px rail only offered 47px to the 8 + 32 + 8
+            // its padding and `size-8` icon chips need. The chip then centred on
+            // a half pixel and its tint was antialiased into a pale seam down
+            // both edges. Drawing the divider on top keeps the content box
+            // exactly `NAV_WIDTH`, so the snap thresholds, the grid column and
+            // the separator's `aria-valuenow` all stay true to what renders.
+            // `pointer-events-none` keeps it clear of the drag handle below.
+            isHidden
+              ? "overflow-hidden"
+              : "after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-sidebar-border after:content-['']",
           )}
           style={{ width: NAV_WIDTH[navState] }}
         >

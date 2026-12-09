@@ -119,8 +119,8 @@ function ShellBreadcrumb({ items }: { items: AppShellSimpleCrumb[] }) {
           return (
             <React.Fragment key={`${item.label}-${index}`}>
               {index > 0 && <BreadcrumbSeparator className="shrink-0">/</BreadcrumbSeparator>}
-              {/* Every crumb truncates; ancestors shrink first, so the current page stays readable longest. */}
-              <BreadcrumbItem className={isLast ? "min-w-0" : "min-w-[1em] shrink-4"}>
+              {/* Every crumb truncates and stops at 1em; ancestors shrink first, so the current page stays readable longest. */}
+              <BreadcrumbItem className={isLast ? "min-w-[1em]" : "min-w-[1em] shrink-4"}>
                 {isLast ? (
                   <BreadcrumbPage className="truncate font-medium" title={title}>
                     {item.label}

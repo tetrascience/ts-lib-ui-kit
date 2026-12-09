@@ -393,9 +393,9 @@ function TopNavBreadcrumb({ items }: { items: BreadcrumbItemConfig[] }) {
         {items.map((item, index) => {
           const isLast = index === items.length - 1;
           const isClickable = !isLast && (!!item.href || !!item.onClick);
-          // Every crumb truncates; ancestors shrink first, so the current page
-          // stays readable longest.
-          const itemClassName = isLast ? "min-w-0" : "min-w-[1em] shrink-4";
+          // Every crumb truncates and stops at 1em; ancestors shrink first, so
+          // the current page stays readable longest.
+          const itemClassName = isLast ? "min-w-[1em]" : "min-w-[1em] shrink-4";
           const title = typeof item.label === "string" ? item.label : undefined;
           return (
             <React.Fragment key={`${item.label}-${index}`}>

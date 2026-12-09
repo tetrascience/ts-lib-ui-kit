@@ -703,8 +703,9 @@ export const WithBuildInfoAssistantLayout: Story = {
 
 /**
  * UXT-178: at a narrow width with header actions the trail truncates inside its
- * own box. Ancestors give up width first, so the current page stays readable,
- * and nothing paints over the actions.
+ * own box. Ancestors give up width first, so the current page stays readable;
+ * under a harder squeeze every crumb stops at an ellipsis and the trail clips
+ * at its own edge. Nothing paints over the actions either way.
  */
 export const NarrowWithHeaderActions: Story = {
   args: {
@@ -722,38 +723,64 @@ export const NarrowWithHeaderActions: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 375 }}>
+      <div data-testid="frame" style={{ width: 375 }}>
         <Story />
       </div>
     ),
   ],
   play: async ({ canvasElement, step }) => {
+    const frame = canvasElement.querySelector<HTMLElement>('[data-testid="frame"]')!;
+    const trail = canvasElement.querySelector<HTMLElement>('[data-slot="breadcrumb"]')!;
     const actions = canvasElement.querySelector<HTMLElement>('[data-slot="top-bar-right"]')!;
     const crumbs = [...canvasElement.querySelectorAll<HTMLElement>('[data-slot="breadcrumb-item"]')];
     const current = crumbs[crumbs.length - 1];
+    const width = (el: HTMLElement) => el.getBoundingClientRect().width;
+    const em = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize);
 
-    await step("no crumb reaches into the header actions", async () => {
+    const expectTrailInsideItsBox = () => {
+      // Layout geometry ignores overflow clipping, so a crumb's visible right edge
+      // is the smaller of its own and the trail's.
       const actionsLeft = actions.getBoundingClientRect().left;
-      for (const crumb of crumbs) expect(crumb.getBoundingClientRect().right).toBeLessThanOrEqual(actionsLeft);
-    });
+      const clipRight = trail.getBoundingClientRect().right;
+      expect(clipRight).toBeLessThanOrEqual(actionsLeft);
+      for (const crumb of crumbs) {
+        expect(Math.min(crumb.getBoundingClientRect().right, clipRight)).toBeLessThanOrEqual(actionsLeft);
+      }
+    };
+    const expectCurrentKeepsMostRoom = () => {
+      for (const ancestor of crumbs.slice(0, -1)) expect(width(current)).toBeGreaterThanOrEqual(width(ancestor));
+    };
+    const expectEveryCrumbKeepsAnEllipsis = () => {
+      for (const crumb of crumbs) expect(width(crumb)).toBeGreaterThanOrEqual(em(crumb) - 0.5);
+    };
+
+    await step("no crumb reaches into the header actions", expectTrailInsideItsBox);
 
     await step("the current page keeps at least as much room as any ancestor", async () => {
-      const width = (el: HTMLElement) => el.getBoundingClientRect().width;
-      expect(width(current)).toBeGreaterThan(0);
-      for (const ancestor of crumbs.slice(0, -1)) expect(width(current)).toBeGreaterThanOrEqual(width(ancestor));
+      expect(width(current)).toBeGreaterThan(em(current));
+      expectCurrentKeepsMostRoom();
     });
 
-    await step("a squeezed ancestor keeps an ellipsis instead of vanishing", async () => {
-      for (const ancestor of crumbs.slice(0, -1)) {
-        const em = parseFloat(getComputedStyle(ancestor).fontSize);
-        expect(ancestor.getBoundingClientRect().width).toBeGreaterThanOrEqual(em - 0.5);
-      }
-    });
+    await step("a squeezed crumb keeps an ellipsis instead of vanishing", expectEveryCrumbKeepsAnEllipsis);
 
     await step("a truncated crumb keeps its full name as a tooltip", async () => {
       for (const crumb of crumbs) {
         const text = crumb.firstElementChild as HTMLElement;
         if (text.scrollWidth > text.clientWidth) expect(text).toHaveAttribute("title", text.textContent);
+      }
+    });
+
+    await step("under a harder squeeze the current page degrades to an ellipsis too", async () => {
+      // Once every ancestor sits at its 1em floor the deficit lands on the
+      // current page; it must stop at the same floor and let the trail clip.
+      frame.style.width = "320px";
+      try {
+        expectEveryCrumbKeepsAnEllipsis();
+        expectCurrentKeepsMostRoom();
+        expectTrailInsideItsBox();
+      } finally {
+        // Back to the documented width before the a11y pass audits the page.
+        frame.style.width = "375px";
       }
     });
   },

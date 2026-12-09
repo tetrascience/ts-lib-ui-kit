@@ -7,7 +7,7 @@ import { dockPanels, type AssistantDock } from "./dockLayout";
 
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { cn } from "@/lib/utils";
+import { cn, readStored, writeStored } from "@/lib/utils";
 
 // ---------------------------------------------------------------------------
 // Context + provider
@@ -39,26 +39,6 @@ export interface AssistantLayoutProviderProps {
   defaultVisible?: boolean;
   /** Persist dock, size and visibility to localStorage. Defaults to `true`. */
   persist?: boolean;
-}
-
-// Storage can be blocked (privacy mode, sandboxed iframe) or full. A failed
-// read falls back to the default; a failed write leaves the state in memory.
-function readStored(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(key: string, value: string) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Not persisted; the in-memory state still applies for this session.
-  }
 }
 
 function readDock(key: string, fallback: AssistantDock): AssistantDock {
@@ -269,7 +249,7 @@ export function AssistantLayout({
   const { orientation, assistantFirst } = dockPanels(dock);
 
   // Hidden, or nothing to show: no resizable group, content fills the whole body.
-  // A missing assistant (anything React renders as nothing) leaves `visible`
+  // A missing assistant (null, undefined, a boolean or "") leaves `visible`
   // alone so the pane is restored, not re-opened, once one is available again.
   const hasAssistant = assistant != null && typeof assistant !== "boolean" && assistant !== "";
   if (!visible || !hasAssistant) {

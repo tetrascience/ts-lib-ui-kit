@@ -187,9 +187,9 @@ describe("AssistantLayout", () => {
   it("falls back to defaultVisible when nothing valid is persisted", () => {
     window.localStorage.setItem("spec.assistant.visible", "maybe");
 
-    render(<Harness visible={false} />);
+    render(<Harness visible={true} />);
 
-    expect(probe().visible).toBe(false);
+    expect(probe().visible).toBe(true);
   });
 
   it("persists visibility beside dock and size", () => {

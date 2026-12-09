@@ -123,6 +123,22 @@ describe("AppShellSimple — responsive auto-collapse (UXT-274)", () => {
     expect(navState()).toBe("sidebar"); // the parent owns the state
   });
 
+  it("leaves a nav the controlled parent moved during an auto-collapse alone", () => {
+    mediaMatches = true;
+    const onNavChange = vi.fn();
+    render(shell({ nav: "sidebar", onNavChange }));
+    expect(onNavChange).toHaveBeenLastCalledWith("rail");
+
+    // The parent takes the collapse, then hides the nav from a control of its own.
+    render(shell({ nav: "rail", onNavChange }));
+    render(shell({ nav: "hidden", onNavChange }));
+    onNavChange.mockClear();
+
+    act(() => setMediaMatches(false));
+    expect(onNavChange).not.toHaveBeenCalled();
+    expect(navState()).toBe("hidden");
+  });
+
   it("does not subscribe when autoCollapse is false or there is no nav", () => {
     render(shell({ autoCollapse: false }));
     render(shell({ showNav: false }));

@@ -241,7 +241,12 @@ export function AppShellSimple({
       applyNav({ index: indexOfNav("rail"), dir: -1 }, { auto: true });
       autoCollapsedRef.current = true;
     } else if (!matches && autoCollapsedRef.current) {
-      applyNav({ index: indexOfNav("sidebar"), dir: dirFor(indexOfNav("sidebar")) });
+      // Restore only the state the auto-collapse produced. A controlled parent
+      // may have moved the nav since without going through applyNav.
+      autoCollapsedRef.current = false;
+      if (navState === "rail") {
+        applyNav({ index: indexOfNav("sidebar"), dir: dirFor(indexOfNav("sidebar")) });
+      }
     }
   };
 

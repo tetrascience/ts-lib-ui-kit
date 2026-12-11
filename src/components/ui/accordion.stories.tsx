@@ -146,4 +146,7 @@ export const Bounded: Story = {
       items.slice(1).forEach((item) => expect(width(item, "Top")).toBe(1));
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5916" },
+  },
 };

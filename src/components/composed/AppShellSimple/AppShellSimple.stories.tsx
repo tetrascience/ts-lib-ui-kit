@@ -163,7 +163,9 @@ export const IconRail: Story = {
 /**
  * Nav hidden — only the top bar. The ping-pong does not wrap, so the next
  * toggle click restores the **icon rail**, and a further click the sidebar.
- * The drag handle stays on the left edge, so the nav can also be dragged open.
+ * The drag handle stays mounted (so a drag that hides the nav still gets its
+ * release), but leaves the tab order: the collapsed zone clips its focus ring,
+ * so Tab skips it and the toggle is the keyboard way back.
  */
 export const Hidden: Story = {
   args: { defaultNav: "hidden" },
@@ -173,18 +175,39 @@ export const Hidden: Story = {
     if (!(shell instanceof HTMLElement) || !(toggle instanceof HTMLElement)) {
       throw new Error("shell or nav toggle not found");
     }
+    const handle = within(canvasElement).getByRole("separator", { name: "Resize navigation" });
 
     await step("the toggle offers to expand, not collapse", async () => {
       expect(toggle).toHaveAttribute("aria-label", "Expand navigation to icons");
     });
 
-    await step("the drag handle stays reachable while hidden", async () => {
-      expect(within(canvasElement).getByRole("separator", { name: "Resize navigation" })).toBeInTheDocument();
+    await step("the drag handle stays mounted but leaves the tab order", async () => {
+      expect(handle).toBeInTheDocument();
+      expect(handle).toHaveAttribute("tabindex", "-1");
     });
 
-    await step("next click restores the icon rail", async () => {
+    await step("Tab never stops on the hidden handle", async () => {
+      // The handle's focus ring is clipped while hidden, so a Tab stop on it
+      // would be invisible (UXT-436). Collect the shell's Tab stops the way the
+      // browser decides them: its computed `tabIndex` and `inert`. Not
+      // `userEvent.tab()`, which ignores `inert` and stalls on the first inert
+      // nav button, so a walk with it never reaches the handle.
+      const tabStops = [...shell.querySelectorAll<HTMLElement>("a[href], button, [tabindex]")].filter(
+        (el) => el.tabIndex >= 0 && !el.closest("[inert]"),
+      );
+      // Sanity: the collector finds the shell's real stops.
+      expect(tabStops).toContain(toggle);
+      expect(tabStops).toContain(within(canvasElement).getByRole("link", { name: "Application name" }));
+      // Nothing in the hidden nav zone is a stop: not its inert content, and
+      // not the handle.
+      expect(tabStops.filter((el) => el.closest('[data-slot="app-shell-simple-nav"]'))).toEqual([]);
+      expect(tabStops).not.toContain(handle);
+    });
+
+    await step("next click restores the icon rail, and the handle rejoins the tab order", async () => {
       await userEvent.click(toggle);
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
   },
   parameters: {
@@ -343,9 +366,15 @@ export const ResizeWithKeyboard: Story = {
       expect(shell).toHaveAttribute("data-nav-state", "hidden");
     });
 
+    await step("hiding from the splitter leaves the tab order but keeps focus, so the arrows still work", async () => {
+      expect(handle).toHaveAttribute("tabindex", "-1");
+      expect(handle).toHaveFocus();
+    });
+
     await step("ArrowRight widens back to the icon rail", async () => {
       await userEvent.keyboard("{ArrowRight}");
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
 
     await step("Home opens to labels, End hides", async () => {

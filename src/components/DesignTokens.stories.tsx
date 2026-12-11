@@ -608,7 +608,7 @@ export const ContrastAudit: Story = {
   render: () => <ContrastAuditTable />,
   parameters: {
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5915" },
   },
   play: async () => {
     const root = document.documentElement;

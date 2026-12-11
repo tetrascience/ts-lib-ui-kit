@@ -236,6 +236,7 @@ function NoAssistantDemo() {
 export const NoAssistant: Story = {
   render: () => <NoAssistantDemo />,
   parameters: {
+    zephyr: { testCaseId: "SW-T5917" },
     docs: { source: { code: noAssistantCode, language: "tsx" } },
   },
   play: async ({ canvasElement, step }) => {

@@ -462,7 +462,7 @@ export const KeyboardFocus: Story = {
   ),
   parameters: {
     docs: { source: { type: "dynamic" } },
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5914" },
   },
   play: async ({ canvasElement, step }) => {
     const items = (testId: string) => [

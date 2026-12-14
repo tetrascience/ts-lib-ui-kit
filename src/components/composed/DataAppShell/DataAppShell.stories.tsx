@@ -1121,6 +1121,9 @@ export const WithBuildInfoFullHeightPage: Story = {
       expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5784" },
+  },
 };
 
 /**
@@ -1199,6 +1202,6 @@ export const NarrowWithHeaderActions: Story = {
     });
   },
   parameters: {
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5927" },
   },
 };

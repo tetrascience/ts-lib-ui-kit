@@ -1,6 +1,6 @@
 import { PLATEMAP_CONSTANTS } from "./constants";
 
-import type { WellData, WellDataGridResult, LayerConfig, LegendPosition } from "./types";
+import type { WellData, WellDataGridResult, LayerConfig } from "./types";
 
 /** ASCII code for uppercase 'A' */
 const ASCII_UPPERCASE_A = 65;
@@ -15,7 +15,7 @@ export function generateRowLabels(count: number): string[] {
   return Array.from({ length: count }, (_, i) =>
     i < ALPHABET_LENGTH
       ? String.fromCharCode(ASCII_UPPERCASE_A + i)
-      : "A" + String.fromCharCode(ASCII_UPPERCASE_A + (i - ALPHABET_LENGTH))
+      : "A" + String.fromCharCode(ASCII_UPPERCASE_A + (i - ALPHABET_LENGTH)),
   );
 }
 
@@ -59,7 +59,7 @@ interface ParsedWellPosition {
 function isValidWellPosition(
   parsed: ParsedWellPosition | null,
   rows: number,
-  columns: number
+  columns: number,
 ): parsed is ParsedWellPosition {
   if (!parsed) return false;
   const { row, col } = parsed;
@@ -72,7 +72,7 @@ function isValidWellPosition(
  */
 function extractLayerValue(
   values: Record<string, string | number | null> | undefined,
-  layerId?: string
+  layerId?: string,
 ): string | number | null {
   if (!values) return null;
   const effectiveLayerId = layerId ?? Object.keys(values)[0];
@@ -87,7 +87,7 @@ function storeLayerValue(
   row: number,
   col: number,
   grid: (number | null)[][],
-  categories: (string | null)[][]
+  categories: (string | null)[][],
 ): void {
   if (typeof layerValue === "number") {
     grid[row][col] = layerValue;
@@ -99,19 +99,10 @@ function storeLayerValue(
 /**
  * Convert WellData array to 2D grids for a specific layer
  */
-export function wellDataToGrid(
-  wells: WellData[],
-  rows: number,
-  columns: number,
-  layerId?: string
-): WellDataGridResult {
+export function wellDataToGrid(wells: WellData[], rows: number, columns: number, layerId?: string): WellDataGridResult {
   // Initialize grids with nulls
-  const grid: (number | null)[][] = Array.from({ length: rows }, () =>
-    Array(columns).fill(null)
-  );
-  const categories: (string | null)[][] = Array.from({ length: rows }, () =>
-    Array(columns).fill(null)
-  );
+  const grid: (number | null)[][] = Array.from({ length: rows }, () => Array(columns).fill(null));
+  const categories: (string | null)[][] = Array.from({ length: rows }, () => Array(columns).fill(null));
   const allValues = new Map<string, Record<string, string | number | null>>();
   const tooltipData = new Map<string, Record<string, unknown>>();
 
@@ -205,10 +196,7 @@ export function isStringValueLayer(data: WellData[], layerId: string): boolean {
  * Creates a layer entry for each unique key found in the `values` objects.
  * Merges with user-provided layerConfigs to apply custom settings.
  */
-export function extractLayers(
-  data: WellData[],
-  layerConfigs?: LayerConfig[]
-): LayerConfig[] {
+export function extractLayers(data: WellData[], layerConfigs?: LayerConfig[]): LayerConfig[] {
   const layerIds = extractLayerIds(data);
 
   return layerIds.map((id) => {
@@ -236,7 +224,7 @@ export function extractLayers(
 export function parseRegionWells(
   wells: string,
   rowLabels: readonly (string | number)[],
-  colLabels: readonly (string | number)[]
+  colLabels: readonly (string | number)[],
 ): { minRow: number; maxRow: number; minCol: number; maxCol: number } | null {
   // Parse range notation like "A1:B6"
   const rangeMatch = wells.match(/^([A-Z]{1,2})(\d{1,2}):([A-Z]{1,2})(\d{1,2})$/i);
@@ -313,7 +301,7 @@ function formatAllLayerValues(
   allValues: Record<string, number | string | null>,
   activeLayerId: string | undefined,
   layerConfigMap: Map<string, LayerConfig>,
-  precision: number
+  precision: number,
 ): string {
   let result = "";
   for (const [key, value] of Object.entries(allValues)) {
@@ -342,184 +330,6 @@ function formatTooltipExtra(tooltipExtra: Record<string, unknown>): string {
   return result;
 }
 
-/** Colorbar configuration for a specific position */
-export interface ColorbarConfig {
-  orientation?: "h" | "v";
-  thickness: number;
-  len: number;
-  outlinewidth: number;
-  ticksuffix: string;
-  x: number;
-  xanchor: "left" | "center" | "right";
-  y: number;
-  yanchor: "top" | "middle" | "bottom";
-  title?: { text: string; side: "top" | "bottom" | "right" };
-}
-
-/**
- * Builds the colorbar configuration based on legend position.
- */
-export function buildColorbarConfig(
-  position: LegendPosition,
-  valueUnit: string,
-  legendTitle?: string
-): ColorbarConfig {
-  const title = legendTitle ? { text: legendTitle } : undefined;
-
-  switch (position) {
-    case "bottom":
-      return {
-        orientation: "h",
-        thickness: 20,
-        len: 0.75,
-        outlinewidth: 0,
-        ticksuffix: valueUnit,
-        y: -0.15,
-        yanchor: "top",
-        x: 0.5,
-        xanchor: "center",
-        title: title ? { ...title, side: "top" } : undefined,
-      };
-    case "top":
-      return {
-        orientation: "h",
-        thickness: 20,
-        len: 0.75,
-        outlinewidth: 0,
-        ticksuffix: valueUnit,
-        y: 1.15,
-        yanchor: "bottom",
-        x: 0.5,
-        xanchor: "center",
-        title: title ? { ...title, side: "bottom" } : undefined,
-      };
-    case "left":
-      return {
-        thickness: 28,
-        len: 1,
-        outlinewidth: 0,
-        ticksuffix: valueUnit,
-        y: 0.5,
-        yanchor: "middle",
-        x: -0.15,
-        xanchor: "right",
-        title: title ? { ...title, side: "right" } : undefined,
-      };
-    default:
-      // "right" (default)
-      return {
-        thickness: 20,
-        len: 0.9,
-        outlinewidth: 0,
-        ticksuffix: valueUnit,
-        x: 0.88,
-        xanchor: "left",
-        y: 0.5,
-        yanchor: "middle",
-        title: title ? { ...title, side: "right" } : undefined,
-      };
-  }
-}
-
-/** Margin configuration for the plot */
-export interface PlotMargins {
-  l: number;
-  r: number;
-  b: number;
-  t: number;
-  pad: number;
-}
-
-/**
- * Builds the margin configuration based on legend position and title presence.
- */
-export function buildPlotMargins(
-  position: LegendPosition,
-  hasTitle: boolean,
-  hasYTitle: boolean
-): PlotMargins {
-  const baseLeft = hasYTitle ? PLATEMAP_CONSTANTS.MARGIN_TOP : PLATEMAP_CONSTANTS.MARGIN_RIGHT;
-  const baseRight = PLATEMAP_CONSTANTS.MARGIN_RIGHT;
-
-  const leftMargin = position === "left" ? baseLeft + PLATEMAP_CONSTANTS.MARGIN_RIGHT : baseLeft;
-  const rightMargin = position === "right" ? baseRight + PLATEMAP_CONSTANTS.MARGIN_RIGHT : baseRight;
-  const bottomMargin = position === "bottom" ? PLATEMAP_CONSTANTS.MARGIN_LEFT : PLATEMAP_CONSTANTS.MARGIN_RIGHT;
-
-  let topMargin: number;
-  if (hasTitle) {
-    topMargin = position === "top" ? PLATEMAP_CONSTANTS.COLORBAR_LENGTH : 100;
-  } else {
-    topMargin = position === "top" ? PLATEMAP_CONSTANTS.MARGIN_TOP : PLATEMAP_CONSTANTS.MARGIN_BOTTOM;
-  }
-
-  return { l: leftMargin, r: rightMargin, b: bottomMargin, t: topMargin, pad: 5 };
-}
-
-/**
- * Calculates the title X position based on legend position.
- */
-export function calculateTitleX(position: LegendPosition): number {
-  switch (position) {
-    case "left":
-      return PLATEMAP_CONSTANTS.MULTI_VALUE_PRIMARY_RATIO;
-    case "right":
-      return PLATEMAP_CONSTANTS.MULTI_VALUE_SECONDARY_RATIO;
-    default:
-      return 0.5;
-  }
-}
-
-/**
- * Calculates the X-axis domain based on legend position.
- */
-export function calculateAxisDomain(position: LegendPosition): [number, number] {
-  switch (position) {
-    case "left":
-      return [PLATEMAP_CONSTANTS.DOMAIN_COLORBAR_OFFSET, 1];
-    case "right":
-      return [0, PLATEMAP_CONSTANTS.DOMAIN_COLORBAR_END];
-    default:
-      return [0, 1];
-  }
-}
-
-/** Data arrays for scatter plot */
-export interface ScatterPlotData {
-  xData: number[];
-  yData: string[];
-  colorData: number[];
-  textData: string[];
-}
-
-/**
- * Flattens 2D grid data into arrays for scatter plot rendering.
- */
-export function flattenGridData(
-  plotZ: (number | null)[][],
-  rowLabels: (string | number)[],
-  hoverText: string[][],
-  rows: number,
-  columns: number,
-  plotZMin: number
-): ScatterPlotData {
-  const xData: number[] = [];
-  const yData: string[] = [];
-  const colorData: number[] = [];
-  const textData: string[] = [];
-
-  for (let rowIdx = 0; rowIdx < rows; rowIdx++) {
-    for (let colIdx = 0; colIdx < columns; colIdx++) {
-      xData.push(colIdx + 1); // 1-indexed columns
-      yData.push(rowLabels[rowIdx] as string);
-      const zValue = plotZ[rowIdx][colIdx];
-      colorData.push(zValue ?? plotZMin); // Use min value for null wells
-      textData.push(hoverText[rowIdx][colIdx]);
-    }
-  }
-
-  return { xData, yData, colorData, textData };
-}
-
 /** Marker size calculation result */
 export interface MarkerSizeResult {
   markerSize: number;
@@ -544,7 +354,7 @@ export function calculateMarkerSize(
   columns: number,
   markerShape: "circle" | "square",
   hasTitle: boolean,
-  hasYTitle: boolean
+  hasYTitle: boolean,
 ): number {
   const leftMargin = hasYTitle ? PLATEMAP_CONSTANTS.MARGIN_TOP : PLATEMAP_CONSTANTS.MARGIN_RIGHT;
   const rightMargin = COLORBAR_SPACE; // Always reserve space for colorbar
@@ -557,9 +367,7 @@ export function calculateMarkerSize(
   const cellHeight = plotHeight / rows;
 
   // Circles: use smaller dimension; Squares: use larger dimension
-  const cellSize = markerShape === "square"
-    ? Math.max(cellWidth, cellHeight)
-    : Math.min(cellWidth, cellHeight);
+  const cellSize = markerShape === "square" ? Math.max(cellWidth, cellHeight) : Math.min(cellWidth, cellHeight);
 
   const sizeMultiplier = markerShape === "square" ? SQUARE_SIZE_MULTIPLIER : CIRCLE_SIZE_MULTIPLIER;
   return Math.max(MIN_MARKER_SIZE, cellSize * sizeMultiplier);

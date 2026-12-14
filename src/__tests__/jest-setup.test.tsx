@@ -3,8 +3,7 @@ import path from "path";
 
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
-
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   KIT_SHIKI_LANGUAGES,
@@ -111,17 +110,18 @@ describe("installUiKitJestMocks", () => {
    * without any of this file's mocks — see vite.config.ts's test.projects.
    */
   it("covers every optional peer actually imported from client-facing source", () => {
-    const pkg = JSON.parse(
-      fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8"),
-    ) as { peerDependenciesMeta?: Record<string, { optional?: boolean }> };
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../package.json"), "utf8")) as {
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+    };
+    // ts-lib-viz ships a CommonJS build, so Jest loads the real package and the charts draw.
+    // It needs no mock, and a mock would stop `verify-jest-consumer` drawing a real chart.
+    const loadsUnderJest = new Set(["@tetrascience-npm/ts-lib-viz"]);
     const optionalPeers = Object.entries(pkg.peerDependenciesMeta ?? {})
-      .filter(([, meta]) => meta.optional)
+      .filter(([name, meta]) => meta.optional && !loadsUnderJest.has(name))
       .map(([name]) => name);
     expect(optionalPeers.length).toBeGreaterThan(0);
 
-    const clientDirs = ["components", "hooks", "lib"].map((dir) =>
-      path.resolve(__dirname, "../", dir),
-    );
+    const clientDirs = ["components", "hooks", "lib"].map((dir) => path.resolve(__dirname, "../", dir));
     function walk(dir: string): string[] {
       return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const full = path.join(dir, entry.name);
@@ -183,8 +183,7 @@ describe("installUiKitJestMocks", () => {
     expect(streamdownPluginStub()).toEqual({});
 
     expect(factoryOutputObject("shiki/core").createHighlighterCore).toBe(createHighlighterCoreStub);
-    const engine = factoryOutputObject("shiki/engine/javascript")
-      .createJavaScriptRegexEngine as () => unknown;
+    const engine = factoryOutputObject("shiki/engine/javascript").createJavaScriptRegexEngine as () => unknown;
     expect(engine()).toEqual({});
 
     // Consumed via `.default` after Rollup's dynamic-import interop, which
@@ -203,6 +202,75 @@ describe("KIT_SHIKI_LANGUAGES", () => {
     // extending src/lib/shiki.ts's language set without extending this
     // constant leaves the new language unmockable, silently.
     expect([...KIT_SHIKI_LANGUAGES].sort()).toEqual([...getSupportedCodeBlockLanguages()].sort());
+  });
+});
+
+describe("module activation and the window guard", () => {
+  it("does nothing to the DOM when there is no window", () => {
+    vi.stubGlobal("window");
+    try {
+      expect(() => installUiKitDomShims()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("installs the Jest mocks itself when a Jest global exists at import", async () => {
+    const mock = vi.fn();
+    vi.stubGlobal("jest", { mock });
+    try {
+      vi.resetModules();
+      await import("../jest-setup");
+      expect(mock).toHaveBeenCalledWith("plotly.js-dist", expect.any(Function));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+});
+
+describe("installUiKitDomShims structuredClone", () => {
+  it("installs a structuredClone that copies a chart spec without sharing its objects", () => {
+    const globalRef = globalThis as unknown as MutableGlobal;
+    const saved = globalRef.structuredClone;
+    try {
+      delete globalRef.structuredClone;
+      installUiKitDomShims();
+      const clone = globalRef.structuredClone as <T>(value: T) => T;
+      const spec = { layers: [{ kind: "line", data: [1, 2] }], when: new Date(0), tags: new Set(["a"]) };
+      const copy = clone(spec);
+      expect(copy).toEqual(spec);
+      expect(copy.layers).not.toBe(spec.layers);
+      expect(copy.layers[0].data).not.toBe(spec.layers[0].data);
+      expect(copy.when).not.toBe(spec.when);
+      const cyclic: { self?: unknown } = {};
+      cyclic.self = cyclic;
+      const cyclicCopy = clone(cyclic);
+      expect(cyclicCopy.self).toBe(cyclicCopy);
+      expect(() => clone({ onClick: () => {} })).toThrow("function could not be cloned");
+    } finally {
+      globalRef.structuredClone = saved;
+    }
+  });
+
+  it("keeps shared Dates and RegExps, including a Date used as a Map key", () => {
+    const globalRef = globalThis as unknown as MutableGlobal;
+    const saved = globalRef.structuredClone;
+    try {
+      delete globalRef.structuredClone;
+      installUiKitDomShims();
+      const clone = globalRef.structuredClone as <T>(value: T) => T;
+      const when = new Date(0);
+      const pattern = /a/g;
+      const copy = clone({ when, byDate: new Map([[when, "value"]]), pattern, again: pattern });
+      expect(copy.when).not.toBe(when);
+      expect(copy.byDate.get(copy.when)).toBe("value");
+      expect(copy.again).toBe(copy.pattern);
+      expect(copy.pattern).not.toBe(pattern);
+      expect(copy.pattern.flags).toBe("g");
+    } finally {
+      globalRef.structuredClone = saved;
+    }
   });
 });
 
@@ -245,17 +313,21 @@ describe("installUiKitDomShims", () => {
       mql.addEventListener("change", () => {});
       mql.removeEventListener("change", () => {});
 
-      const ObserverCtor = globalRef.ResizeObserver as new (
-        cb: () => void,
-      ) => { observe: () => void; unobserve: () => void; disconnect: () => void };
+      const ObserverCtor = globalRef.ResizeObserver as new (cb: () => void) => {
+        observe: () => void;
+        unobserve: () => void;
+        disconnect: () => void;
+      };
       const observer = new ObserverCtor(() => {});
       observer.observe();
       observer.unobserve();
       observer.disconnect();
 
-      const IntersectionCtor = globalRef.IntersectionObserver as new (
-        cb: () => void,
-      ) => { takeRecords: () => unknown[]; observe: () => void; disconnect: () => void };
+      const IntersectionCtor = globalRef.IntersectionObserver as new (cb: () => void) => {
+        takeRecords: () => unknown[];
+        observe: () => void;
+        disconnect: () => void;
+      };
       const intersection = new IntersectionCtor(() => {});
       intersection.observe();
       intersection.disconnect();
@@ -384,9 +456,7 @@ describe("rdkit stub", () => {
 
 describe("component stubs", () => {
   it("Streamdown renders markdown source as text", async () => {
-    const container = await render(
-      <StreamdownStub className="md"># Heading with **bold**</StreamdownStub>,
-    );
+    const container = await render(<StreamdownStub className="md"># Heading with **bold**</StreamdownStub>);
     const el = container.querySelector('[data-slot="streamdown-mock"]');
     expect(el?.textContent).toBe("# Heading with **bold**");
     expect(el?.className).toBe("md");
@@ -398,12 +468,8 @@ describe("component stubs", () => {
         <StickToBottomStub.Content className="content">hello</StickToBottomStub.Content>
       </StickToBottomStub>,
     );
-    expect(
-      container.querySelector('[data-slot="stick-to-bottom-mock"]')?.getAttribute("role"),
-    ).toBe("log");
-    expect(
-      container.querySelector('[data-slot="stick-to-bottom-content-mock"]')?.textContent,
-    ).toBe("hello");
+    expect(container.querySelector('[data-slot="stick-to-bottom-mock"]')?.getAttribute("role")).toBe("log");
+    expect(container.querySelector('[data-slot="stick-to-bottom-content-mock"]')?.textContent).toBe("hello");
 
     const context = useStickToBottomContextStub();
     expect(context.isAtBottom).toBe(true);
@@ -429,9 +495,7 @@ describe("component stubs", () => {
     );
     expect(container.querySelector('[data-slot="resizable-group-mock"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-slot="resizable-panel-mock"]')).toHaveLength(2);
-    expect(
-      container.querySelector('[data-slot="resizable-separator-mock"]')?.getAttribute("role"),
-    ).toBe("separator");
+    expect(container.querySelector('[data-slot="resizable-separator-mock"]')?.getAttribute("role")).toBe("separator");
     expect(container.textContent).toBe("lefthandleright");
   });
 });
@@ -448,9 +512,7 @@ describe("shiki stub", () => {
 
   it("escapes markup in codeToHtml and no-ops the rest of the API", async () => {
     const highlighter = await createHighlighterCoreStub();
-    expect(highlighter.codeToHtml("<b>&x</b>")).toBe(
-      "<pre><code>&lt;b&gt;&amp;x&lt;/b&gt;</code></pre>",
-    );
+    expect(highlighter.codeToHtml("<b>&x</b>")).toBe("<pre><code>&lt;b&gt;&amp;x&lt;/b&gt;</code></pre>");
     await expect(highlighter.loadLanguage()).resolves.toBeUndefined();
     expect(highlighter.getLoadedLanguages()).toEqual([]);
     expect(() => highlighter.dispose()).not.toThrow();

@@ -3,6 +3,7 @@ import { DecoratorHelpers } from "@storybook/addon-themes";
 import { createElement, useEffect, useState } from "react";
 import { addons } from "storybook/preview-api";
 
+import { loadViz } from "../src/components/charts/viz/viz-loader";
 import { Toaster } from "../src/components/ui/sonner";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 
@@ -46,8 +47,7 @@ const previewChannel = addons.getChannel();
  */
 const readInitialTheme = (): string => {
   try {
-    const globalsParam =
-      new URLSearchParams(window.location.search).get("globals") ?? "";
+    const globalsParam = new URLSearchParams(window.location.search).get("globals") ?? "";
     const entry = globalsParam.split(";").find((p) => p.startsWith("theme:"));
     if (entry) return entry.slice("theme:".length);
   } catch {
@@ -65,10 +65,7 @@ let currentTheme = readInitialTheme();
  */
 const parentIsDark = () => {
   try {
-    return (
-      window.parent !== window &&
-      window.parent.document.documentElement.classList.contains("dark")
-    );
+    return window.parent !== window && window.parent.document.documentElement.classList.contains("dark");
   } catch {
     return false;
   }
@@ -136,13 +133,21 @@ function ThemedDocsContainer(props: ComponentProps<typeof DocsContainer>) {
 }
 
 const preview: Preview = {
+  // The charts load ts-lib-viz lazily and hold their place until it arrives. Loading it before a
+  // story renders means a chart story draws on its first frame, which the play tests rely on.
+  loaders: [
+    async () => {
+      await loadViz();
+      return {};
+    },
+  ],
   decorators: [
     (Story) =>
       createElement(
-        'div',
+        "div",
         {},
         createElement(TooltipProvider, null, Story()),
-        createElement(Toaster, { richColors: true })
+        createElement(Toaster, { richColors: true }),
       ),
   ],
   parameters: {
@@ -155,7 +160,7 @@ const preview: Preview = {
       source: { transform: transformStorySource },
     },
     a11y: {
-      test: 'error',
+      test: "error",
     },
     backgrounds: {
       disable: true,
@@ -178,15 +183,7 @@ const preview: Preview = {
             "*",
           ],
           "AI Elements",
-          [
-            "Conversation",
-            ["Chat", "*"],
-            "Input",
-            "Agent Activity",
-            "Attribution",
-            "Status & Effects",
-            "*",
-          ],
+          ["Conversation", ["Chat", "*"], "Input", "Agent Activity", "Attribution", "Status & Effects", "*"],
           "*",
           "Legacy",
         ],

@@ -12,11 +12,6 @@ import {
   extractLayers,
   parseRegionWells,
   buildWellHoverText,
-  buildColorbarConfig,
-  buildPlotMargins,
-  calculateTitleX,
-  calculateAxisDomain,
-  flattenGridData,
   calculateMarkerSize,
 } from "../utils";
 
@@ -122,33 +117,25 @@ describe("wellDataToGrid", () => {
   });
 
   it("stores tooltipData in map", () => {
-    const wells: WellData[] = [
-      { wellId: "A1", values: { RFU: 100 }, tooltipData: { sampleId: "S1" } },
-    ];
+    const wells: WellData[] = [{ wellId: "A1", values: { RFU: 100 }, tooltipData: { sampleId: "S1" } }];
     const result = wellDataToGrid(wells, 1, 1, "RFU");
     expect(result.tooltipData.get("A1")).toEqual({ sampleId: "S1" });
   });
 
   it("stores all values in allValues map", () => {
-    const wells: WellData[] = [
-      { wellId: "A1", values: { RFU: 100, AU: 50 } },
-    ];
+    const wells: WellData[] = [{ wellId: "A1", values: { RFU: 100, AU: 50 } }];
     const result = wellDataToGrid(wells, 1, 1, "RFU");
     expect(result.allValues.get("A1")).toEqual({ RFU: 100, AU: 50 });
   });
 
   it("ignores out-of-bounds well IDs", () => {
-    const wells: WellData[] = [
-      { wellId: "Z99", values: { RFU: 100 } },
-    ];
+    const wells: WellData[] = [{ wellId: "Z99", values: { RFU: 100 } }];
     const result = wellDataToGrid(wells, 2, 2, "RFU");
     expect(result.grid.flat().every((v) => v === null)).toBe(true);
   });
 
   it("uses first key when layerId is not specified", () => {
-    const wells: WellData[] = [
-      { wellId: "A1", values: { Signal: 42 } },
-    ];
+    const wells: WellData[] = [{ wellId: "A1", values: { Signal: 42 } }];
     const result = wellDataToGrid(wells, 1, 1);
     expect(result.grid[0][0]).toBe(42);
   });
@@ -158,22 +145,34 @@ describe("wellDataToGrid", () => {
 
 describe("calculateValueRange", () => {
   it("calculates min/max from grid", () => {
-    const grid = [[100, 200], [50, 300]];
+    const grid = [
+      [100, 200],
+      [50, 300],
+    ];
     expect(calculateValueRange(grid)).toEqual({ min: 50, max: 300 });
   });
 
   it("ignores null values", () => {
-    const grid: (number | null)[][] = [[null, 100], [200, null]];
+    const grid: (number | null)[][] = [
+      [null, 100],
+      [200, null],
+    ];
     expect(calculateValueRange(grid)).toEqual({ min: 100, max: 200 });
   });
 
   it("returns 0/1 for all-null grid", () => {
-    const grid: (number | null)[][] = [[null, null], [null, null]];
+    const grid: (number | null)[][] = [
+      [null, null],
+      [null, null],
+    ];
     expect(calculateValueRange(grid)).toEqual({ min: 0, max: 1 });
   });
 
   it("handles single value (min === max)", () => {
-    const grid = [[5, 5], [5, 5]];
+    const grid = [
+      [5, 5],
+      [5, 5],
+    ];
     const { min, max } = calculateValueRange(grid);
     expect(min).toBe(5);
     expect(max).toBe(6); // min + 1
@@ -377,105 +376,6 @@ describe("buildWellHoverText", () => {
       valueUnit: "",
     });
     expect(text).toContain("Type: Sample");
-  });
-});
-
-// ─── buildColorbarConfig ───────────────────────────────────────────────────
-
-describe("buildColorbarConfig", () => {
-  it("returns horizontal config for bottom position", () => {
-    const config = buildColorbarConfig("bottom", " RFU");
-    expect(config.orientation).toBe("h");
-    expect(config.ticksuffix).toBe(" RFU");
-    expect(config.yanchor).toBe("top");
-  });
-
-  it("returns horizontal config for top position", () => {
-    const config = buildColorbarConfig("top", " AU");
-    expect(config.orientation).toBe("h");
-    expect(config.yanchor).toBe("bottom");
-  });
-
-  it("returns vertical config for right position", () => {
-    const config = buildColorbarConfig("right", "");
-    expect(config.orientation).toBeUndefined();
-    expect(config.xanchor).toBe("left");
-  });
-
-  it("includes title when provided", () => {
-    const config = buildColorbarConfig("bottom", "", "Signal");
-    expect(config.title).toBeDefined();
-    expect(config.title?.text).toBe("Signal");
-  });
-});
-
-// ─── buildPlotMargins ──────────────────────────────────────────────────────
-
-describe("buildPlotMargins", () => {
-  it("returns margin object with expected keys", () => {
-    const margins = buildPlotMargins("right", true, true);
-    expect(margins).toHaveProperty("t");
-    expect(margins).toHaveProperty("r");
-    expect(margins).toHaveProperty("b");
-    expect(margins).toHaveProperty("l");
-  });
-
-  it("uses the no-title top margins when hasTitle is false", () => {
-    const withTitle = buildPlotMargins("top", true, false);
-    const withoutTitle = buildPlotMargins("top", false, false);
-    // The hasTitle branch and its else branch pick different top margins.
-    expect(withoutTitle.t).not.toBe(withTitle.t);
-    expect(typeof withoutTitle.t).toBe("number");
-  });
-
-  it("adds extra room on the side matching the legend position", () => {
-    const left = buildPlotMargins("left", false, true);
-    const bottom = buildPlotMargins("bottom", false, false);
-    expect(left.l).toBeGreaterThan(0);
-    expect(bottom.b).toBeGreaterThan(0);
-  });
-});
-
-// ─── calculateTitleX ───────────────────────────────────────────────────────
-
-describe("calculateTitleX", () => {
-  it("returns a number", () => {
-    const x = calculateTitleX("right", true, true);
-    expect(typeof x).toBe("number");
-  });
-});
-
-// ─── calculateAxisDomain ───────────────────────────────────────────────────
-
-describe("calculateAxisDomain", () => {
-  it("returns a [min, max] tuple", () => {
-    const domain = calculateAxisDomain("right", true, true);
-    expect(domain).toHaveLength(2);
-    expect(domain[0]).toBeLessThan(domain[1]);
-  });
-});
-
-// ─── flattenGridData ───────────────────────────────────────────────────────
-
-describe("flattenGridData", () => {
-  it("flattens 2D grid into scatter plot data", () => {
-    const plotZ = [[1, 2], [3, 4]];
-    const rowLabels = ["A", "B"];
-    const hoverText = [["A1", "A2"], ["B1", "B2"]];
-    const result = flattenGridData(plotZ, rowLabels, hoverText, 2, 2, 0);
-    expect(result.xData).toEqual([1, 2, 1, 2]);
-    expect(result.yData).toEqual(["A", "A", "B", "B"]);
-    expect(result.colorData).toEqual([1, 2, 3, 4]);
-    expect(result.textData).toEqual(["A1", "A2", "B1", "B2"]);
-  });
-
-  it("replaces null values with plotZMin", () => {
-    const plotZ: (number | null)[][] = [[null, 5]];
-    const rowLabels = ["A"];
-    const hoverText = [["empty", "val"]];
-    const result = flattenGridData(plotZ, rowLabels, hoverText, 1, 2, -1);
-    expect(result.colorData[0]).toBe(-1);
-    expect(result.colorData[1]).toBe(5);
   });
 });
 

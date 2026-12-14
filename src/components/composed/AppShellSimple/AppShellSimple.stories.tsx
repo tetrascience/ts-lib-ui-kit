@@ -4,14 +4,7 @@
  * nav. The toggle ping-pongs the nav (labels ↔ icons ↔ hidden); the nav's right
  * border can also be dragged to snap between the same three states.
  */
-import {
-  Database,
-  FlaskConical,
-  LayoutDashboard,
-  LineChart,
-  Settings,
-  Table2,
-} from "lucide-react";
+import { Database, FlaskConical, LayoutDashboard, LineChart, Settings, Table2 } from "lucide-react";
 import * as React from "react";
 import { expect, fireEvent, fn, userEvent, within } from "storybook/test";
 
@@ -19,11 +12,10 @@ import { AppShellSimple, type AppShellSimpleCrumb, type AppShellSimpleNavState }
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
+import { AssistantLayout, AssistantLayoutProvider } from "@/components/composed/AssistantLayout";
 import { type NavGroup } from "@/components/composed/DataAppShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-
-
 
 // -- Sample data for the demo -------------------------------------------------
 
@@ -57,8 +49,8 @@ function SampleContent() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Run 4821 overview</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          The control in the top-left ping-pongs the nav (labels ↔ icons ↔ hidden), or drag the
-          nav&rsquo;s right border to snap between them.
+          The control in the top-left ping-pongs the nav (labels ↔ icons ↔ hidden), or drag the nav&rsquo;s right border
+          to snap between them.
         </p>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -69,9 +61,7 @@ function SampleContent() {
         ].map((stat) => (
           <Card key={stat.title}>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {stat.title}
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">{stat.title}</CardTitle>
             </CardHeader>
             <CardContent>
               <span className="text-2xl font-semibold text-foreground">{stat.value}</span>
@@ -173,7 +163,9 @@ export const IconRail: Story = {
 /**
  * Nav hidden — only the top bar. The ping-pong does not wrap, so the next
  * toggle click restores the **icon rail**, and a further click the sidebar.
- * The drag handle stays on the left edge, so the nav can also be dragged open.
+ * The drag handle stays mounted (so a drag that hides the nav still gets its
+ * release), but leaves the tab order: the collapsed zone clips its focus ring,
+ * so Tab skips it and the toggle is the keyboard way back.
  */
 export const Hidden: Story = {
   args: { defaultNav: "hidden" },
@@ -183,20 +175,39 @@ export const Hidden: Story = {
     if (!(shell instanceof HTMLElement) || !(toggle instanceof HTMLElement)) {
       throw new Error("shell or nav toggle not found");
     }
+    const handle = within(canvasElement).getByRole("separator", { name: "Resize navigation" });
 
     await step("the toggle offers to expand, not collapse", async () => {
       expect(toggle).toHaveAttribute("aria-label", "Expand navigation to icons");
     });
 
-    await step("the drag handle stays reachable while hidden", async () => {
-      expect(
-        within(canvasElement).getByRole("separator", { name: "Resize navigation" })
-      ).toBeInTheDocument();
+    await step("the drag handle stays mounted but leaves the tab order", async () => {
+      expect(handle).toBeInTheDocument();
+      expect(handle).toHaveAttribute("tabindex", "-1");
     });
 
-    await step("next click restores the icon rail", async () => {
+    await step("Tab never stops on the hidden handle", async () => {
+      // The handle's focus ring is clipped while hidden, so a Tab stop on it
+      // would be invisible (UXT-436). Collect the shell's Tab stops the way the
+      // browser decides them: its computed `tabIndex` and `inert`. Not
+      // `userEvent.tab()`, which ignores `inert` and stalls on the first inert
+      // nav button, so a walk with it never reaches the handle.
+      const tabStops = [...shell.querySelectorAll<HTMLElement>("a[href], button, [tabindex]")].filter(
+        (el) => el.tabIndex >= 0 && !el.closest("[inert]"),
+      );
+      // Sanity: the collector finds the shell's real stops.
+      expect(tabStops).toContain(toggle);
+      expect(tabStops).toContain(within(canvasElement).getByRole("link", { name: "Application name" }));
+      // Nothing in the hidden nav zone is a stop: not its inert content, and
+      // not the handle.
+      expect(tabStops.filter((el) => el.closest('[data-slot="app-shell-simple-nav"]'))).toEqual([]);
+      expect(tabStops).not.toContain(handle);
+    });
+
+    await step("next click restores the icon rail, and the handle rejoins the tab order", async () => {
       await userEvent.click(toggle);
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
   },
   parameters: {
@@ -232,7 +243,7 @@ export const DragToResize: Story = {
           clientX,
           clientY: 200,
           buttons,
-        })
+        }),
       );
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -355,9 +366,15 @@ export const ResizeWithKeyboard: Story = {
       expect(shell).toHaveAttribute("data-nav-state", "hidden");
     });
 
+    await step("hiding from the splitter leaves the tab order but keeps focus, so the arrows still work", async () => {
+      expect(handle).toHaveAttribute("tabindex", "-1");
+      expect(handle).toHaveFocus();
+    });
+
     await step("ArrowRight widens back to the icon rail", async () => {
       await userEvent.keyboard("{ArrowRight}");
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
 
     await step("Home opens to labels, End hides", async () => {
@@ -397,9 +414,7 @@ export const NoSideNav: Story = {
     });
 
     await step("no top-bar nav toggle is rendered", async () => {
-      expect(
-        canvasElement.querySelector('[data-slot="app-shell-simple-nav-toggle"]')
-      ).toBeNull();
+      expect(canvasElement.querySelector('[data-slot="app-shell-simple-nav-toggle"]')).toBeNull();
     });
 
     await step("the breadcrumb name still shows in the top bar", async () => {
@@ -591,11 +606,7 @@ export const WithBuildInfoLongContent: Story = {
     children: (
       <div className="space-y-3 p-6">
         {Array.from({ length: 40 }, (_, i) => (
-          <button
-            key={i}
-            type="button"
-            className="block w-full rounded-md bg-muted/60 px-3 py-2 text-left text-sm"
-          >
+          <button key={i} type="button" className="block w-full rounded-md bg-muted/60 px-3 py-2 text-left text-sm">
             Sample {i + 1}
           </button>
         ))}
@@ -621,5 +632,106 @@ export const WithBuildInfoLongContent: Story = {
   },
   parameters: {
     zephyr: { testCaseId: "SW-T5725" },
+  },
+};
+
+const TRANSCRIPT = Array.from({ length: 40 }, (_, i) => `Message ${i + 1}`);
+
+/** Asserts a full-height page stays inside the shell with the footer below it. */
+async function expectBoundedPage(
+  canvasElement: HTMLElement,
+  step: (name: string, fn: () => Promise<void>) => Promise<void>,
+) {
+  const main = canvasElement.querySelector('[data-slot="app-shell-simple-content"]');
+  const footer = canvasElement.querySelector('[data-slot="build-info-footer"]');
+  const composer = canvasElement.querySelector('[data-testid="composer"]');
+  const transcript = within(canvasElement).getByRole("group", { name: "Transcript" });
+  if (!(main instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(composer instanceof HTMLElement)) {
+    throw new Error("content, footer or composer not found");
+  }
+
+  await step("the page fills the content area instead of growing", async () => {
+    expect(main.scrollHeight).toBeLessThanOrEqual(main.clientHeight + 1);
+  });
+
+  await step("the composer stays on screen, above the footer", async () => {
+    expect(composer.getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top + 1);
+    const gap = main.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  });
+
+  await step("the transcript scrolls internally", async () => {
+    expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
+  });
+}
+
+/**
+ * A page that fills the viewport and scrolls internally marks its root with
+ * `data-ts-shell-fill`, so the build-info footer doesn't push it taller (UXT-271).
+ */
+export const WithBuildInfoFullHeightPage: Story = {
+  args: {
+    navGroups: BUILD_INFO_NAV,
+    version: "1.4.2",
+    commitSha: "3f9c2a1",
+    children: (
+      <div data-ts-shell-fill className="flex h-full flex-col">
+        <div role="group" aria-label="Transcript" tabIndex={0} className="min-h-0 flex-1 space-y-2 overflow-auto p-6">
+          {TRANSCRIPT.map((message) => (
+            <p key={message} className="rounded-md bg-muted/60 px-3 py-2 text-sm">
+              {message}
+            </p>
+          ))}
+        </div>
+        <div data-testid="composer" className="shrink-0 border-t p-3 text-sm text-muted-foreground">
+          Ask a question…
+        </div>
+      </div>
+    ),
+  },
+  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  parameters: {
+    zephyr: { testCaseId: "SW-T5782" },
+  },
+};
+
+/** `AssistantLayout` fills the shell with no marker — it's detected by its `data-slot`. */
+export const WithBuildInfoAssistantLayout: Story = {
+  args: {
+    navGroups: BUILD_INFO_NAV,
+    version: "1.4.2",
+    commitSha: "3f9c2a1",
+    children: (
+      <AssistantLayoutProvider persist={false}>
+        <AssistantLayout
+          assistantTitle="AI Assistant"
+          assistant={
+            <div className="flex h-full min-h-0 flex-col">
+              <div
+                role="group"
+                aria-label="Transcript"
+                tabIndex={0}
+                className="min-h-0 flex-1 space-y-2 overflow-auto p-3"
+              >
+                {TRANSCRIPT.map((message) => (
+                  <p key={message} className="rounded-md bg-muted/60 px-3 py-2 text-sm">
+                    {message}
+                  </p>
+                ))}
+              </div>
+              <div data-testid="composer" className="shrink-0 border-t p-3 text-sm text-muted-foreground">
+                Ask a question…
+              </div>
+            </div>
+          }
+        >
+          <div className="p-6 text-sm text-muted-foreground">Main content</div>
+        </AssistantLayout>
+      </AssistantLayoutProvider>
+    ),
+  },
+  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  parameters: {
+    zephyr: { testCaseId: "SW-T5783" },
   },
 };

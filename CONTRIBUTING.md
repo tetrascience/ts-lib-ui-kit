@@ -105,7 +105,7 @@ ComponentName/
 └── index.ts                 # Exports component + types
 ```
 
-### Component Template (React 19)
+### Component Template
 
 New `ui/` components follow the shadcn/ui pattern with Tailwind CSS and CVA:
 
@@ -114,6 +114,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import * as React from "react";
 
+import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
 const myComponentVariants = cva("inline-flex items-center rounded-lg text-sm font-medium transition-all", {
@@ -149,10 +150,13 @@ function MyComponent({
   return <Comp data-slot="my-component" className={cn(myComponentVariants({ variant, size, className }))} {...props} />;
 }
 
-export { MyComponent, myComponentVariants };
+// React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.
+const MyComponentWithRef = withRef("MyComponent", MyComponent);
+
+export { MyComponentWithRef as MyComponent, myComponentVariants };
 ```
 
-**Note:** This library prefers the ref-as-prop pattern. Avoid `React.forwardRef` in new components — existing usages are being migrated.
+**Note:** Write the component for React 19, with `ref` arriving as an ordinary prop, and leave it free of React 18 concerns. Export the `withRef` wrapper under the component's name so refs also work for React 18 consumers, and do not call `React.forwardRef` directly. `yarn check:react18-compat` (run in CI's build job) fails on an unwrapped component whose props accept `ref`. See AGENTS.md, "React 18 support".
 
 ### Adding a New Component
 
@@ -218,12 +222,14 @@ See [`DESIGN.md`](./DESIGN.md) §3.1 for the full rationale.
 
 The project uses [Husky](https://typicode.github.io/husky/) to run two git hooks automatically:
 
-| Hook         | Trigger                         | What it does                                                                                          |
-| ------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `pre-commit` | Before every commit             | Runs `lint-staged` — auto-fixes ESLint issues on staged `*.{js,jsx,ts,tsx}` files                     |
-| `commit-msg` | After you type a commit message | Runs `commitlint` — rejects messages that don't follow [Conventional Commits](#commit-message-format) |
+| Hook         | Trigger                         | What it does                                                                                                                               |
+| ------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pre-commit` | Before every commit             | Runs `lint-staged` — `eslint --fix` then `prettier --write` on staged JS/TS; `prettier --write` on staged JSON/CSS/SCSS/Markdown/YAML/HTML |
+| `commit-msg` | After you type a commit message | Runs `commitlint` — rejects messages that don't follow [Conventional Commits](#commit-message-format)                                      |
 
 If a hook fails, the commit is aborted. Fix the reported issue and try again.
+
+CI runs `yarn format:check` before lint, so run `yarn format:check` (or `npx prettier --write <paths>`) before pushing if you committed with hooks skipped.
 
 ### Commit Message Format
 
@@ -401,16 +407,30 @@ title with `!` instead. Likewise, title a revert PR `revert: SW-1234 …`, not G
 ### Beta and alpha builds
 
 - **Beta, on every merge to `main`**, published under the `beta` dist-tag to npm (`publish-public.yml`)
-  and to JFrog (`publish-merge.yml`), and named for the **next** release: after `v1.1.0`, a merge
-  publishes `1.2.0-beta.<run>.<attempt>` if a `feat:` has merged since the tag, and `1.1.1-beta.…`
-  otherwise.
+  and to JFrog (`publish-merge.yml`) with the same version. It is named for the **next** release and
+  numbered from 1 for each version:
+
+  | Merged since `v1.1.0`      | Beta           |
+  | -------------------------- | -------------- |
+  | `fix:`                     | `1.1.1-beta.1` |
+  | `docs:`                    | `1.1.1-beta.2` |
+  | `feat:`                    | `1.2.0-beta.1` |
+  | `fix:`                     | `1.2.0-beta.2` |
+  | `v1.2.0` released, `feat:` | `1.3.0-beta.1` |
+
+  A merge whose publish was still queued when a newer one arrived is skipped, leaving a gap in the
+  numbers. Re-running a beta publish that already succeeded fails, since npm won't accept the same
+  version twice; re-running a failed one works.
+
 - **Alpha, only on request.** Add the `alpha` label to a PR to publish
   `<next version>-alpha.<run>.<attempt>` to JFrog, and again on each push while the label stays. PRs
-  without the label don't publish anything.
+  without the label don't publish anything. Alphas keep the run number because open PRs share the
+  next version, so a per-version count would collide.
 
 Both are named by `next-version.yml`, a reusable workflow that runs `scripts/release/next-version.ts` (the
-same calculation semantic-release will make) and that each publish workflow calls before writing the
-result into `package.json` for the shared publish workflow.
+same calculation semantic-release will make). Betas pass the result to the shared publish workflow's
+`prerelease_version` input; alphas write the plain version into `package.json` and let it add the
+suffix.
 
 ### Dry-run locally
 

@@ -31,11 +31,7 @@ import {
 } from "./navState";
 
 import { WithBuildInfoFooter } from "@/components/composed/BuildInfoFooter/BuildInfoFooter";
-import {
-  DataAppShellPrimaryNav,
-  type NavGroup,
-  type NavPage,
-} from "@/components/composed/DataAppShell";
+import { DataAppShellPrimaryNav, type NavGroup, type NavPage } from "@/components/composed/DataAppShell";
 import { TopBar } from "@/components/composed/TopBar";
 import {
   Breadcrumb,
@@ -46,12 +42,8 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { inertProp } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
 export type { AppShellSimpleNavState } from "./navState";
@@ -96,7 +88,11 @@ export interface AppShellSimpleProps {
   nav?: AppShellSimpleNavState;
   /** Fired whenever the nav state changes (toggle, drag, or keyboard resize) */
   onNavChange?: (nav: AppShellSimpleNavState) => void;
-  /** App version, shown in the build-info footer (rendered when this or `commitSha` is set) */
+  /**
+   * App version, shown in the build-info footer (rendered when this or `commitSha` is set).
+   * The footer follows the content; a page that fills the viewport and scrolls internally
+   * puts `data-ts-shell-fill` on its outermost element (`AssistantLayout` needs nothing).
+   */
   version?: string;
   /** Short commit SHA, shown in the build-info footer */
   commitSha?: string;
@@ -211,7 +207,7 @@ export function AppShellSimple({
       setCursor(next);
       if (next.index !== index) onNavChange?.(NAV_ORDER[next.index]);
     },
-    [index, onNavChange]
+    [index, onNavChange],
   );
 
   const nextCursor = nextNav({ index, dir });
@@ -264,7 +260,7 @@ export function AppShellSimple({
         showNav
           ? "[grid-template-columns:auto_minmax(0,1fr)] [grid-template-areas:'top_top'_'nav_body']"
           : "[grid-template-columns:minmax(0,1fr)] [grid-template-areas:'top'_'body']",
-        resizing && "select-none cursor-col-resize"
+        resizing && "select-none cursor-col-resize",
       )}
     >
       {/* Top bar */}
@@ -291,16 +287,17 @@ export function AppShellSimple({
           data-nav-state={navState}
           className={cn(
             "[grid-area:nav] relative min-h-0 flex flex-col shrink-0 bg-sidebar h-full transition-[width] duration-200",
-            isHidden ? "overflow-hidden" : "border-r border-sidebar-border"
+            isHidden ? "overflow-hidden" : "border-r border-sidebar-border",
           )}
           style={{ width: NAV_WIDTH[navState] }}
         >
           {/* `inert` keeps the collapsed nav out of the tab order and the
-              accessibility tree while it stays mounted for the drag handle. */}
+              accessibility tree while it stays mounted for the drag handle.
+              `inertProp` spells it so React 18 applies it too (UXT-77). */}
           <div
             data-slot="app-shell-simple-nav-content"
             className="h-full w-full overflow-hidden"
-            inert={isHidden}
+            {...inertProp(isHidden)}
           >
             <DataAppShellPrimaryNav
               variant={navState === "rail" ? "rail" : "sidebar"}
@@ -313,10 +310,15 @@ export function AppShellSimple({
             />
           </div>
           {/* Drag handle on the right border — snaps between the nav states.
-              Also a keyboard-operable window splitter (arrows / Home / End). */}
+              Also a keyboard-operable window splitter (arrows / Home / End).
+              It leaves the tab order while the nav is hidden (UXT-436): the
+              zero-width zone clips its focus ring, so a Tab stop here would be
+              invisible. The top-bar toggle reopens the nav from the keyboard.
+              Not `inert`: that would also drop focus when End or the arrows
+              hide the nav from the handle itself, so they could not reopen it. */}
           <div
             role="separator"
-            tabIndex={0}
+            tabIndex={isHidden ? -1 : 0}
             aria-orientation="vertical"
             aria-label="Resize navigation"
             aria-controls={navId}
@@ -346,7 +348,7 @@ export function AppShellSimple({
             className={cn(
               "absolute top-0 right-0 z-10 h-full translate-x-1/2 cursor-col-resize transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:bg-primary/60 focus-visible:ring-2 focus-visible:ring-ring",
               isHidden ? "w-3" : "w-1.5",
-              resizing && "bg-primary/60"
+              resizing && "bg-primary/60",
             )}
           />
         </div>

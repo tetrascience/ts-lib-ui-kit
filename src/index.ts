@@ -17,6 +17,7 @@ export * from "@/components/composed/ProcessFlow";
 export * from "@/components/composed/AssistantLayout";
 export * from "@/components/composed/MoleculeStructure";
 export * from "@/components/composed/PageHeader";
+export * from "@/components/composed/Chart";
 
 // Tetra Data Platform (TDP) Specific
 export * from "@/components/composed/TdpSearch";
@@ -120,7 +121,4 @@ export * from "@/components/ai/tool";
 // Utils
 export * from "@/utils/colors";
 // Extend the slim code-highlighting language set (SW-2007)
-export {
-  getSupportedCodeBlockLanguages,
-  registerCodeBlockLanguage,
-} from "@/lib/shiki";
+export { getSupportedCodeBlockLanguages, registerCodeBlockLanguage } from "@/lib/shiki";

@@ -18,26 +18,95 @@ This library provides:
 
 ## Requirements
 
-- **React 19+**
+- **React 18.2+ or 19+**
 - **Node.js 18+**
 - **TypeScript 5.5+** (optional, but recommended)
 
 ## Compatibility
 
-| Library version | React | Node.js | TDP (server utilities) |
-| --------------- | ----- | ------- | ---------------------- |
-| v1.1.x          | 19+   | 18+     | v4.x+                  |
-| v1.0.x          | 19+   | 18+     | v4.x+                  |
-| v0.7.x          | 19+   | 18+     | v4.x+                  |
-| v0.6.x          | 19+   | 18+     | v4.x+                  |
-| v0.5.x          | 19+   | 18+     | v4.x+                  |
-| v0.4.x          | 19+   | 18+     | v4.x+                  |
+| Library version | React       | Node.js | TDP (server utilities) |
+| --------------- | ----------- | ------- | ---------------------- |
+| v1.2.x          | 18.2+ / 19+ | 18+     | v4.x+                  |
+| v1.1.x          | 19+         | 18+     | v4.x+                  |
+| v1.0.x          | 19+         | 18+     | v4.x+                  |
+| v0.7.x          | 19+         | 18+     | v4.x+                  |
+| v0.6.x          | 19+         | 18+     | v4.x+                  |
+| v0.5.x          | 19+         | 18+     | v4.x+                  |
+| v0.4.x          | 19+         | 18+     | v4.x+                  |
 
 > **Note:** The client-side components have no TDP version dependency.
 > The `/server` utilities (JWT auth, provider helpers) require a running TDP instance of v4.x or later.
 > Browser support follows React 19's matrix (modern evergreen browsers).
 >
+> React 18 support (v1.2.0+) exists for hosts that cannot upgrade yet, such as the TDP platform shell whose Module Federation apps share its React 18 singleton. Refs and Radix `asChild` composition work on both versions, and CI runs the full test suite on React 18.3 and 19.
+>
 > As of v1.0.0, heavy dependencies are **optional peer dependencies** — see [Optional peer dependencies](#optional-peer-dependencies) below for what to install and when. Upgrading from v0.7.x? Chart components were renamed and four components were removed: read the [v0.7.x → v1.0.0 migration guide](./MIGRATION.md#migrating-from-v07x-to-v100) first.
+
+### Refs
+
+Every component that renders a DOM element from DOM props forwards `ref` to that
+element, on React 18 and 19. That covers about 400 components, including every
+primitive you would put under a Radix `asChild`, such as
+`<TooltipTrigger asChild><Button /></TooltipTrigger>`.
+
+The components below do not take a `ref`. `yarn check:react18-compat` keeps this
+list honest: it fails when a component that spreads DOM props lacks a `ref`
+without being listed as an exception.
+
+**They render no element of their own.** These components hold state, provide
+context, or move their children into a portal, so there is nothing to attach a
+ref to. This matches the Radix roots they wrap. Put the ref on the `Trigger` or
+`Content` part instead.
+
+- Overlay and menu roots: `Dialog`, `DialogPortal`, `AlertDialog`,
+  `AlertDialogPortal`, `Sheet`, `Popover`, `HoverCard`, `Tooltip`,
+  `TooltipProvider`, `DropdownMenu`, `DropdownMenuPortal`, `DropdownMenuSub`,
+  `ContextMenu`, `ContextMenuPortal`, `ContextMenuSub`, `MenubarMenu`,
+  `MenubarPortal`, `MenubarSub`, `Select`, `Combobox`, `ComboboxCollection`,
+  `ComboboxValue`, `CommandDialog`, `ConfirmDialog`
+- AI element roots: `ModelSelector`, `ModelSelectorDialog`,
+  `AttachmentHoverCard`, `InlineCitationCard`, `PromptInputHoverCard`,
+  `PromptInputActionMenu`, `PromptInputSelect`, `CodeBlockLanguageSelector`
+- Providers and conditional wrappers: `Context`, `PromptInputProvider`,
+  `AssistantLayoutProvider`, `TdpNavigationProvider`, `ConfirmationRequest`,
+  `ConfirmationAccepted`, `ConfirmationRejected`
+
+**Their root belongs to a library that does not accept `ref`.** These take DOM
+props, but the element is rendered by a third-party component whose props have
+no `ref` slot. Each library offers its own handle.
+
+| Component             | Root                                        | Use instead                                                                                                              |
+| --------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `Conversation`        | use-stick-to-bottom `StickToBottom`         | `contextRef`, whose `scrollRef` holds the scroll container                                                               |
+| `ConversationContent` | use-stick-to-bottom `StickToBottom.Content` | `contextRef` on `Conversation`, whose `contentRef` holds this node                                                       |
+| `ResizablePanelGroup` | react-resizable-panels `Group`              | `elementRef` for the DOM node, `groupRef` for the imperative handle                                                      |
+| `ResizablePanel`      | react-resizable-panels `Panel`              | `elementRef` for the DOM node, `panelRef` for the imperative handle                                                      |
+| `ResizableHandle`     | react-resizable-panels `Separator`          | `elementRef` for the DOM node                                                                                            |
+| `CalendarDayButton`   | react-day-picker `DayButton`                | Not rendered by consumers. `Calendar` passes it to DayPicker, which supplies no ref. It keeps its own ref to move focus. |
+
+**They take data, not DOM props.** Their props are data and callbacks rather than
+DOM attributes. They are never placed directly under an `asChild`, and most of them
+have no single obvious element to expose: a chart has both its own wrapper and
+Plotly's graph node. This is a design choice, not a React 18 limitation. To measure
+or focus one, wrap it in your own element. Adding a `ref` later would be an additive
+change, so ask if you need one.
+
+- Charts: `AreaPlot`, `BarChart`, `BoxPlot`, `Chromatogram`,
+  `StackedChromatogram`, `Electropherogram`, `Histogram`, `LinePlot`, `PieChart`,
+  `PlateMap`, `ScatterPlot`, `ScatterPlotInteractive`, `ChartTooltip`
+- Shells and layouts: `AppShellSimple`, `DataAppShell`, `AssistantLayout`,
+  `AssistantDockControls`, `Chat`, `TdpSearch`, `UserMenu`
+- Plate map editor parts: `PlateMapForm`, `PlateMapGrid`, `PlateMapManifest`,
+  `PlateMapPlateSelector`, `PlatePaintGrid`, `PlateZoomControl`,
+  `TemplateIOPanel`, `WellLegend`, `WellManifestTable`, `WellMetadataForm`,
+  `WellQuickPaint`, `ManifestFilterPopover`, `PlateMapActionsMenu`.
+  `PlateMapEditor` itself forwards a ref to its imperative handle.
+- Data table: `DataTable`, `DataTableColumnToggle`, `DataTableFilter`,
+  `DataTableGroup`, `DataTablePagination`
+- Wrappers around a library's own renderer: `Calendar` (react-day-picker),
+  `CodeEditor` (Monaco), `Toaster` (sonner), `MessageResponse` (Streamdown)
+- Other: `Shimmer`, `StreamStatus`, `ToolHeader`, `CodeBlockContent`,
+  `PromptInputSlotSwap`
 
 ## Installation
 
@@ -51,7 +120,8 @@ The kit does not install heavy dependencies for you. Add only the ones your app 
 
 | You use…                                           | Install                                                                                               |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Any `charts/` component                            | `plotly.js-dist`                                                                                      |
+| `Chart` or any `charts/` component                 | `@tetrascience-npm/ts-lib-viz`                                                                        |
+| `ChartTooltip`                                     | `plotly.js-dist`                                                                                      |
 | `MessageResponse` / `Reasoning` (AI markdown)      | `@streamdown/math`, `@streamdown/mermaid`                                                             |
 | `MoleculeStructure`                                | `@rdkit/rdkit` — **plus a served WASM, [see below](#moleculestructure-requires-a-served-rdkit-wasm)** |
 | `/server` Athena / Snowflake / Databricks provider | `@aws-sdk/client-athena` / `snowflake-sdk` / `@databricks/sql`                                        |
@@ -63,9 +133,11 @@ The kit does not install heavy dependencies for you. Add only the ones your app 
 > math or mermaid. On v1.0.x, install both or use [per-component imports](#per-component-imports)
 > ([SW-2472](https://tetrascience.atlassian.net/browse/SW-2472)).
 
-A missing `plotly.js-dist` behaves differently: it does **not** fail the build under Vite/Rollup — it
-resolves to an empty stub and the chart fails at runtime with a console error from the loader
-(`Failed to load 'plotly.js-dist' …`). If your charts render blank after upgrading, check this first.
+A missing `@tetrascience-npm/ts-lib-viz` behaves differently: it does **not** fail the build under
+Vite/Rollup. The charts load it with `import()`, so the build succeeds, the chart stays an empty box
+of its own size, and the loader logs a console error (`Failed to load '@tetrascience-npm/ts-lib-viz' …`).
+If your charts render blank after upgrading, check this first. `plotly.js-dist` behaves the same way
+for `ChartTooltip`.
 
 ## Quick Start
 
@@ -218,7 +290,32 @@ Accordion, Alert, AlertDialog, AspectRatio, Avatar, Badge, Breadcrumb, Button, B
 
 TetraScience-specific compositions built from UI primitives:
 
-AssistantLayout, Chat, ConfirmDialog, DataAppShell (with PrimaryNav, SecondaryNav, RightPanel), EmptyState, FormPatterns, MoleculeStructure, PlateMapEditor, ProcessFlow, RichListItem, StatCard, TdpLink, TdpSearch, TdpUrl, TopBar, UserMenu
+AppShellSimple, AssistantLayout, Chat, ConfirmDialog, DataAppShell (with PrimaryNav, SecondaryNav, RightPanel), EmptyState, FormPatterns, MoleculeStructure, PlateMapEditor, ProcessFlow, RichListItem, StatCard, TdpLink, TdpSearch, TdpUrl, TopBar, UserMenu
+
+#### Full-height pages in an app shell with a build-info footer
+
+Passing `version` or `commitSha` to `AppShellSimple` (or `commitSha` to `DataAppShell`) adds a
+build-info footer that follows the content: on a long page it sits after the last row.
+
+A page that instead fills the viewport and scrolls internally — a chat with a pinned composer, an
+editor — needs a content area with a definite height for its `h-full` to resolve against. Mark the
+page's outermost element:
+
+```tsx
+<AppShellSimple version="1.4.2" commitSha="3f9c2a1" breadcrumbs={breadcrumbs}>
+  <div data-ts-shell-fill className="flex h-full flex-col">
+    <div className="min-h-0 flex-1 overflow-auto">{/* transcript */}</div>
+    <Composer />
+  </div>
+</AppShellSimple>
+```
+
+`AssistantLayout` needs no marker when it is the first element inside the shell.
+
+Without the marker nothing fails loudly: the page grows with its content instead of scrolling, and
+whatever sits below the scrolling region is pushed off screen. The marker has to be on the first
+element inside the shell — a wrapper around the page hides it. Use it only on pages that scroll
+internally; a long page with the marker overflows its bounded area and the footer covers it.
 
 #### `MoleculeStructure` requires a served RDKit WASM
 
@@ -328,11 +425,11 @@ function PlateScreen() {
 
 ##### Choosing a level
 
-| You need | Use |
-| --- | --- |
-| The standard surface, tuned by props | `PlateMapEditor` |
-| The form somewhere the editor can't reach | `PlateMapEditor` + `hideForm` + the imperative handle |
-| A layout no prop combination expresses | `usePlateMapEditorState` + `PlateMapForm` / `PlateMapGrid` / `PlateMapManifest` |
+| You need                                  | Use                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| The standard surface, tuned by props      | `PlateMapEditor`                                                                |
+| The form somewhere the editor can't reach | `PlateMapEditor` + `hideForm` + the imperative handle                           |
+| A layout no prop combination expresses    | `usePlateMapEditorState` + `PlateMapForm` / `PlateMapGrid` / `PlateMapManifest` |
 
 Dropping to the hook keeps the apply/clear semantics, plate scoping, and barcode
 stamping — you only take over layout. Do not re-implement staged edits by hand.
@@ -348,9 +445,9 @@ stamping — you only take over layout. Do not re-implement staged edits by hand
 - **Edit state** — `staged` / `onStagedChange` for a controlled staged record,
   `mergeOnApply` for custom merge semantics, `applyScope="all-plates"` to write
   across every plate at once.
-- **Manifest** — one `manifest` object: `{ filterable, filterColumns, groupable,
-  defaultGroupBy, pageSize, pageSizeOptions, enableFillDown }`. Structural bits
-  stay top-level: `hideManifest`, `manifestTitle`, `manifestSlot`.
+- **Manifest** — one `manifest` object:
+  `{ filterable, filterColumns, groupable, defaultGroupBy, pageSize, pageSizeOptions, enableFillDown }`.
+  Structural bits stay top-level: `hideManifest`, `manifestTitle`, `manifestSlot`.
 - **Labels** — one `labels` object covers every string the editor and its
   manifest render, typed as the exported `PlateMapEditorLabels`, so an app's
   translation table is a type error away from going stale:
@@ -358,8 +455,8 @@ stamping — you only take over layout. Do not re-implement staged edits by hand
   the import/export menu labels are separate props (they take `ReactNode`, not
   plain text).
 - **Styling** — `className` / `style` on the root, plus one `classNames` map for
-  the regions (`PlateMapEditorClassNames`): `{ layout, formCard, plateCard,
-  manifestCard, form, grid, manifest }`. Each card also carries
+  the regions (`PlateMapEditorClassNames`):
+  `{ layout, formCard, plateCard, manifestCard, form, grid, manifest }`. Each card also carries
   `data-plate-map-region="form|plate|manifest"`, so plain CSS can target the
   same regions without threading props.
 
@@ -730,7 +827,7 @@ up.
 
 ## Tech Stack
 
-- React 19
+- React 19 (React 18.2+ supported for consumers)
 - TypeScript
 - Tailwind CSS 4
 - shadcn/ui (Radix UI)

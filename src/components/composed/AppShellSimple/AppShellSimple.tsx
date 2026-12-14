@@ -310,10 +310,15 @@ export function AppShellSimple({
             />
           </div>
           {/* Drag handle on the right border — snaps between the nav states.
-              Also a keyboard-operable window splitter (arrows / Home / End). */}
+              Also a keyboard-operable window splitter (arrows / Home / End).
+              It leaves the tab order while the nav is hidden (UXT-436): the
+              zero-width zone clips its focus ring, so a Tab stop here would be
+              invisible. The top-bar toggle reopens the nav from the keyboard.
+              Not `inert`: that would also drop focus when End or the arrows
+              hide the nav from the handle itself, so they could not reopen it. */}
           <div
             role="separator"
-            tabIndex={0}
+            tabIndex={isHidden ? -1 : 0}
             aria-orientation="vertical"
             aria-label="Resize navigation"
             aria-controls={navId}

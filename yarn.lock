@@ -8220,6 +8220,8 @@ __metadata:
     "@streamdown/cjk": "npm:^1.0.3"
     "@streamdown/math": "npm:^1.0.2"
     "@streamdown/mermaid": "npm:^1.0.2"
+    "@tailwindcss/node": "npm:4.2.2"
+    "@tailwindcss/oxide": "npm:4.2.2"
     "@tailwindcss/vite": "npm:^4.2.2"
     "@tanstack/react-table": "npm:^8.21.3"
     "@tetrascience-npm/request": "npm:0.4.0"

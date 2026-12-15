@@ -139,6 +139,11 @@ describe("AppShellSimple — responsive auto-collapse (UXT-274)", () => {
     expect(navState()).toBe("hidden");
   });
 
+  it("collapses at the fixed 1023px breakpoint", () => {
+    render(shell({}));
+    expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 1023px)");
+  });
+
   it("does not subscribe when autoCollapse is false or there is no nav", () => {
     render(shell({ autoCollapse: false }));
     render(shell({ showNav: false }));

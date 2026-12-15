@@ -714,7 +714,7 @@ export const AutoCollapse: Story = {
     // Unlabelled group, as in BreadcrumbNavigation: the nav section label has a
     // pre-existing low-contrast finding that a story ending in `sidebar` trips.
     navGroups: [{ pages: NAV_GROUPS[0].pages }],
-    autoCollapse: "(max-width: 1023px)",
+    autoCollapse: true,
   },
   parameters: {
     zephyr: { testCaseId: "" },

@@ -95,12 +95,11 @@ export interface AppShellSimpleProps {
   /** Fired whenever the nav state changes (toggle, drag, or keyboard resize) */
   onNavChange?: (nav: AppShellSimpleNavState) => void;
   /**
-   * Media query that collapses the sidebar to the icon rail while it matches,
-   * as `DataAppShell` does. Leaving it restores the sidebar unless the user
-   * changed the nav meanwhile. Pass `false` to disable. Defaults to
-   * `"(max-width: 1023px)"`.
+   * Collapse the sidebar to the icon rail at 1023px wide and below, as
+   * `DataAppShell` does. Widening again restores the sidebar unless the user
+   * changed the nav meanwhile. Defaults to `true`.
    */
-  autoCollapse?: string | false;
+  autoCollapse?: boolean;
   /**
    * App version, shown in the build-info footer (rendered when this or `commitSha` is set).
    * The footer follows the content; a page that fills the viewport and scrolls internally
@@ -114,6 +113,8 @@ export interface AppShellSimpleProps {
 }
 
 const EMPTY_NAV_GROUPS: NavGroup[] = [];
+// Matches DataAppShell's breakpoint. A width prop can come later if apps need one.
+const AUTO_COLLAPSE_QUERY = "(max-width: 1023px)";
 
 // =============================================================================
 // Breadcrumb trail — the top bar name
@@ -202,7 +203,7 @@ export function AppShellSimple({
   defaultNav = "sidebar",
   nav: navProp,
   onNavChange,
-  autoCollapse = "(max-width: 1023px)",
+  autoCollapse = true,
   version,
   commitSha,
   children,
@@ -251,8 +252,8 @@ export function AppShellSimple({
   };
 
   React.useEffect(() => {
-    if (autoCollapse === false || !showNav) return;
-    const mql = window.matchMedia(autoCollapse);
+    if (!autoCollapse || !showNav) return;
+    const mql = window.matchMedia(AUTO_COLLAPSE_QUERY);
     applyAutoCollapseRef.current(mql.matches);
     const onChange = (e: MediaQueryListEvent) => applyAutoCollapseRef.current(e.matches);
     mql.addEventListener("change", onChange);

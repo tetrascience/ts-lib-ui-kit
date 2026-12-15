@@ -295,6 +295,7 @@ export const PinTurnOnSend: Story = {
     });
   },
   parameters: {
+    zephyr: { testCaseId: "SW-T5929" },
     docs: { source: { code: PIN_TURN_CODE, language: "tsx" } },
   },
 };

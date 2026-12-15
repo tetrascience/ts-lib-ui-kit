@@ -1,4 +1,4 @@
-# [1.2.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.1.0...v1.2.0) (2026-12-14)
+# [1.2.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.1.0...v1.2.0) (2026-12-15)
 
 ### Features
 
@@ -9,6 +9,7 @@
 ### Bug Fixes
 
 - SW-2624 wait for the Select listbox before querying its options ([#225](https://github.com/tetrascience/ts-lib-ui-kit/pull/225)) ([bff78b0](https://github.com/tetrascience/ts-lib-ui-kit/commit/bff78b008e2543d4a07b2e487b8ae12dd2cef764))
+- UXT-178 Truncate the shell breadcrumb instead of painting over header actions ([#250](https://github.com/tetrascience/ts-lib-ui-kit/pull/250)) ([4db69e6](https://github.com/tetrascience/ts-lib-ui-kit/commit/4db69e613e509c47a9ef89b9056c76e919c0a219))
 - UXT-254 Bound the accordion group with a border ([#241](https://github.com/tetrascience/ts-lib-ui-kit/pull/241)) ([6d8659a](https://github.com/tetrascience/ts-lib-ui-kit/commit/6d8659ad2fdbe2a03d42be35ee0d88702390451c))
 - UXT-271 Let full-height pages fill the shell when the build-info footer shows ([#242](https://github.com/tetrascience/ts-lib-ui-kit/pull/242)) ([b78772b](https://github.com/tetrascience/ts-lib-ui-kit/commit/b78772b5d38d3c07fc7962568873e6f9741557ea))
 - UXT-296 AssistantDockControls carries the kit's selected state ([#247](https://github.com/tetrascience/ts-lib-ui-kit/pull/247)) ([908f219](https://github.com/tetrascience/ts-lib-ui-kit/commit/908f21932f178bc9c67ec14c22bf07c1adf8d022))

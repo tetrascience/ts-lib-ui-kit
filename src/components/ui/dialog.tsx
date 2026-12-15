@@ -3,6 +3,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { useComposedRefs } from "@/lib/compose-refs";
+import { guardEscapeKeyDown, PortalContainerContext } from "@/lib/portal-container";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -48,10 +50,14 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
 }) {
+  const [container, setContainer] = React.useState<HTMLElement | null>(null);
+  const composedRef = useComposedRefs(setContainer, ref);
   return (
     <DialogPortal>
       <DialogOverlayWithRef />
@@ -72,9 +78,11 @@ function DialogContent({
           "[&>*:not([data-slot])]:mx-4 [&>*:not([data-slot])]:my-2 [&>*:not([data-slot])]:w-auto",
           className,
         )}
+        ref={composedRef}
+        onEscapeKeyDown={guardEscapeKeyDown(container, onEscapeKeyDown)}
         {...props}
       >
-        {children}
+        <PortalContainerContext.Provider value={container}>{children}</PortalContainerContext.Provider>
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button

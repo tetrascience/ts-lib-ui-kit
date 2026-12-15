@@ -6,6 +6,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { PortalContainerContext } from "@/lib/portal-container";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -99,8 +100,10 @@ function ComboboxContent({
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<ComboboxPrimitive.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset" | "anchor">) {
+  const container = React.useContext(PortalContainerContext);
   return (
-    <ComboboxPrimitive.Portal>
+    // Inside an overlay, render into it so the list stacks with it and a modal's scroll lock lets it scroll.
+    <ComboboxPrimitive.Portal data-slot="combobox-portal" className="contents" container={container ?? undefined}>
       <ComboboxPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

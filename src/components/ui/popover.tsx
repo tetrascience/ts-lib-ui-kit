@@ -1,6 +1,8 @@
 import { Popover as PopoverPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { useComposedRefs } from "@/lib/compose-refs";
+import { guardEscapeKeyDown, PortalContainerContext } from "@/lib/portal-container";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +28,13 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  children,
+  ref,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  const [container, setContainer] = React.useState<HTMLElement | null>(null);
+  const composedRef = useComposedRefs(setContainer, ref);
   return (
     <PopoverPrimitive.Portal data-slot="popover-portal">
       <PopoverPrimitive.Content
@@ -38,8 +45,12 @@ function PopoverContent({
           "z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-lg bg-popover p-3 text-sm text-popover-foreground shadow-elevation-4 ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
+        ref={composedRef}
+        onEscapeKeyDown={guardEscapeKeyDown(container, onEscapeKeyDown)}
         {...props}
-      />
+      >
+        <PortalContainerContext.Provider value={container}>{children}</PortalContainerContext.Provider>
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );
 }

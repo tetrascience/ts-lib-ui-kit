@@ -39,6 +39,28 @@ import type { ComponentProps } from "react";
 
 const frameworks = ["Next.js", "SvelteKit", "Nuxt", "Remix", "Astro"] as const;
 
+// Long enough to overflow the list's max height, so the in-dialog story can test scrolling.
+const manyFrameworks = [
+  "Next.js",
+  "SvelteKit",
+  "Nuxt",
+  "Remix",
+  "Astro",
+  "Gatsby",
+  "Eleventy",
+  "Hugo",
+  "Jekyll",
+  "RedwoodJS",
+  "Blitz",
+  "Qwik City",
+  "SolidStart",
+  "Analog",
+  "Fresh",
+  "Docusaurus",
+  "VitePress",
+  "Vike",
+] as const;
+
 const groupedFrameworks = [
   { label: "Frontend", items: ["Next.js", "Nuxt", "SvelteKit"] },
   { label: "Full-stack", items: ["Remix", "RedwoodJS"] },
@@ -1154,7 +1176,7 @@ export const InDialog: Story = {
             <DialogDescription>A combobox inside a modal dialog must still take the mouse.</DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <Combobox items={frameworks} value={value} onValueChange={setValue}>
+            <Combobox items={manyFrameworks} value={value} onValueChange={setValue}>
               <ComboboxInput {...args} className="w-[240px]" placeholder="Choose a framework" />
               <ComboboxContent>
                 <ComboboxEmpty>No frameworks found.</ComboboxEmpty>
@@ -1198,6 +1220,29 @@ export const InDialog: Story = {
     await step("Selecting an option does not dismiss the dialog", async () => {
       await waitFor(() => expect(body.queryByRole("listbox")).not.toBeInTheDocument());
       // A closing dialog stays in the DOM while it animates out, so check its state.
+      expect(body.getByRole("dialog")).toHaveAttribute("data-state", "open");
+    });
+
+    await step("Option list takes the mouse wheel while the dialog is open (UXT-447)", async () => {
+      await userEvent.clear(input);
+      await userEvent.keyboard("{ArrowDown}");
+      const listbox = await body.findByRole("listbox");
+      expect(listbox.scrollHeight).toBeGreaterThan(listbox.clientHeight);
+      // The dialog's scroll lock cancels wheel events outside its content.
+      const wheel = new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true });
+      within(listbox).getAllByRole("option")[0].dispatchEvent(wheel);
+      expect(wheel.defaultPrevented).toBe(false);
+      await userEvent.click(within(listbox).getByRole("option", { name: "Astro" }));
+      await waitFor(() => expect(body.queryByRole("listbox")).not.toBeInTheDocument());
+      expect(body.getByRole("dialog")).toHaveAttribute("data-state", "open");
+    });
+
+    await step("Escape closes the list, not the dialog (UXT-447)", async () => {
+      await userEvent.click(input);
+      await userEvent.keyboard("{ArrowDown}");
+      await body.findByRole("listbox");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(body.queryByRole("listbox")).not.toBeInTheDocument());
       expect(body.getByRole("dialog")).toHaveAttribute("data-state", "open");
     });
   },

@@ -1,6 +1,6 @@
 import { MessageSquareIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { useEffect, useState } from "react";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import {
   Conversation,
@@ -15,7 +15,6 @@ import { StreamStatus } from "./stream-status";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { UIMessage } from "ai";
-import type { ComponentProps } from "react";
 
 const meta: Meta = {
   title: "AI Elements/Conversation/Conversation",
@@ -29,60 +28,124 @@ export default meta;
 
 type Story = StoryObj;
 
-type StickToBottomInstance = NonNullable<ComponentProps<typeof Conversation>["instance"]>;
-
-const createStickRef = (): StickToBottomInstance["scrollRef"] => {
-  const ref = ((element: HTMLElement | null) => {
-    ref.current = element;
-  }) as StickToBottomInstance["scrollRef"];
-  ref.current = null;
-  return ref;
+const viewportOf = (canvasElement: HTMLElement): HTMLElement => {
+  const viewport = canvasElement.querySelector<HTMLElement>('[role="log"] > div');
+  if (!viewport) throw new Error("Conversation viewport not found");
+  return viewport;
 };
 
-const ScrollButtonHarness = ({ onScrollToBottom }: { onScrollToBottom: () => void }) => {
-  const instance = useMemo<StickToBottomInstance>(
-    () => ({
-      contentRef: createStickRef(),
-      escapedFromLock: false,
-      isAtBottom: false,
-      isNearBottom: false,
-      scrollRef: createStickRef(),
-      scrollToBottom: () => {
-        onScrollToBottom();
-        return true;
-      },
-      state: {
-        accumulated: 0,
-        calculatedTargetScrollTop: 120,
-        escapedFromLock: false,
-        isAtBottom: false,
-        isNearBottom: false,
-        resizeDifference: 0,
-        scrollDifference: 120,
-        scrollTop: 0,
-        targetScrollTop: 120,
-        velocity: 0,
-      },
-      stopScroll: () => {},
-    }),
-    [onScrollToBottom],
-  );
+const topWithin = (viewport: HTMLElement, element: Element): number =>
+  element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
 
-  return (
-    <div className="h-[180px] w-full max-w-2xl">
-      <Conversation instance={instance}>
-        <ConversationContent>
-          <Message from="assistant">
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+const ScrollButtonHarness = () => (
+  <div className="flex h-[180px] w-full max-w-2xl flex-col">
+    <Conversation>
+      <ConversationContent>
+        {["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Latest"].map((text) => (
+          <Message from="assistant" key={text}>
             <MessageContent>
-              <MessageResponse>Older answer above the fold</MessageResponse>
+              <MessageResponse>{`${text} answer`}</MessageResponse>
             </MessageContent>
           </Message>
+        ))}
+      </ConversationContent>
+      <ConversationScrollButton aria-label="Scroll to latest message" />
+    </Conversation>
+  </div>
+);
+
+const PIN_REPLY =
+  "Pinning keeps your question in view. The reply streams in below it and the view stays where it is, even when the reply grows past the bottom of the panel. Scroll whenever you like: the stream never takes the scroll position back. Use the arrow button to jump to the end once. ".repeat(
+    8,
+  );
+
+const PinTurnHarness = () => {
+  const [turns, setTurns] = useState<{ id: number; question: string; reply: string }[]>([
+    { id: 0, question: "What does the conversation do on load?", reply: "It shows the latest turn." },
+  ]);
+
+  const send = () => {
+    const id = turns.length;
+    setTurns((prev) => [...prev, { id, question: `Question ${id}: how does pinning work?`, reply: "" }]);
+    let length = 0;
+    const timer = setInterval(() => {
+      length += 30;
+      setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, reply: PIN_REPLY.slice(0, length) } : turn)));
+      if (length >= PIN_REPLY.length) clearInterval(timer);
+    }, 40);
+  };
+
+  return (
+    <div className="flex h-[420px] w-full max-w-2xl flex-col">
+      <Conversation>
+        <ConversationContent>
+          {turns.map((turn) => (
+            <div className="flex flex-col gap-8" key={turn.id}>
+              <Message data-testid={`question-${turn.id}`} from="user">
+                <MessageContent>
+                  <MessageResponse>{turn.question}</MessageResponse>
+                </MessageContent>
+              </Message>
+              <Message from="assistant">
+                <MessageContent>
+                  <MessageResponse>{turn.reply || "…"}</MessageResponse>
+                </MessageContent>
+              </Message>
+            </div>
+          ))}
         </ConversationContent>
         <ConversationScrollButton aria-label="Scroll to latest message" />
       </Conversation>
+      <div className="border-t p-2">
+        <button className="rounded border px-3 py-1 text-sm" onClick={send} type="button">
+          Send
+        </button>
+      </div>
     </div>
   );
 };
+
+const SCROLL_BUTTON_CODE = `<div className="flex h-[180px] flex-col">
+  <Conversation>
+    <ConversationContent>
+      {messages.map((message) => (
+        <Message from={message.role} key={message.id}>
+          <MessageContent>
+            <MessageResponse>{message.text}</MessageResponse>
+          </MessageContent>
+        </Message>
+      ))}
+    </ConversationContent>
+    <ConversationScrollButton aria-label="Scroll to latest message" />
+  </Conversation>
+</div>`;
+
+const PIN_TURN_CODE = `// A user turn is any element with data-from="user"; <Message from="user"> sets it.
+// When one appears, Conversation pins it to the top and does not follow the reply.
+<div className="flex h-[420px] flex-col">
+  <Conversation>
+    <ConversationContent>
+      {turns.map((turn) => (
+        <Fragment key={turn.id}>
+          <Message from="user">
+            <MessageContent>
+              <MessageResponse>{turn.question}</MessageResponse>
+            </MessageContent>
+          </Message>
+          <Message from="assistant">
+            <MessageContent>
+              <MessageResponse>{turn.reply}</MessageResponse>
+            </MessageContent>
+          </Message>
+        </Fragment>
+      ))}
+    </ConversationContent>
+    <ConversationScrollButton aria-label="Scroll to latest message" />
+  </Conversation>
+  <PromptInput onSubmit={send}>…</PromptInput>
+</div>`;
 
 export const Empty: Story = {
   render: () => (
@@ -165,24 +228,74 @@ export const WithMessages: Story = {
 };
 
 export const ScrollButtonVisible: Story = {
-  args: {
-    onScrollToBottom: fn(),
-  },
-  render: (args) => <ScrollButtonHarness onScrollToBottom={args.onScrollToBottom as () => void} />,
-  play: async ({ args, canvasElement, step }) => {
+  render: () => <ScrollButtonHarness />,
+  play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+    const viewport = viewportOf(canvasElement);
 
-    await step("Scroll button renders when conversation is not at bottom", async () => {
-      await expect(canvas.getByRole("button", { name: "Scroll to latest message" })).toBeInTheDocument();
+    await step("Mount shows the latest turn", async () => {
+      await expect(canvas.getByText("Latest answer")).toBeVisible();
+      await expect(viewport.scrollTop).toBeGreaterThan(0);
+      await expect(canvas.queryByRole("button", { name: "Scroll to latest message" })).toBeNull();
     });
 
-    await step("Clicking scroll button delegates to scrollToBottom", async () => {
+    await step("Scroll button renders when the end is below the viewport", async () => {
+      viewport.scrollTop = 0;
+      await expect(await canvas.findByRole("button", { name: "Scroll to latest message" })).toBeInTheDocument();
+    });
+
+    await step("Clicking scroll button scrolls to the end", async () => {
       await userEvent.click(canvas.getByRole("button", { name: "Scroll to latest message" }));
-      await expect(args.onScrollToBottom).toHaveBeenCalledOnce();
+      await waitFor(() =>
+        expect(viewport.scrollTop + viewport.clientHeight).toBeGreaterThanOrEqual(viewport.scrollHeight - 8),
+      );
+      await waitFor(() => expect(canvas.queryByRole("button", { name: "Scroll to latest message" })).toBeNull());
     });
   },
   parameters: {
+    docs: { source: { code: SCROLL_BUTTON_CODE, language: "tsx" } },
     zephyr: { testCaseId: "SW-T4545" },
+  },
+};
+
+/**
+ * Sending pins the new question to the top. The reply streams below it, and the
+ * view does not follow: the scroll position only changes when the user scrolls.
+ */
+export const PinTurnOnSend: Story = {
+  name: "Pin Turn On Send",
+  render: () => <PinTurnHarness />,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const viewport = viewportOf(canvasElement);
+
+    await step("Sending pins the new question to the top", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+      const question = await canvas.findByTestId("question-1");
+      await waitFor(() => expect(Math.abs(topWithin(viewport, question) - 16)).toBeLessThanOrEqual(2));
+      // Let the smooth scroll settle before measuring the pinned position.
+      await nextFrame();
+      await nextFrame();
+    });
+
+    await step("The view does not follow the stream", async () => {
+      const pinnedAt = viewport.scrollTop;
+      await waitFor(
+        () => expect(canvas.getByRole("button", { name: "Scroll to latest message" })).toBeInTheDocument(),
+        { timeout: 8000 },
+      );
+      await expect(Math.abs(viewport.scrollTop - pinnedAt)).toBeLessThanOrEqual(1);
+    });
+
+    await step("A user scroll during the stream is kept", async () => {
+      viewport.scrollTop = 0;
+      await nextFrame();
+      await nextFrame();
+      await expect(viewport.scrollTop).toBe(0);
+    });
+  },
+  parameters: {
+    docs: { source: { code: PIN_TURN_CODE, language: "tsx" } },
   },
 };
 

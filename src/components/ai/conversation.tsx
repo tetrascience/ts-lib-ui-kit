@@ -1,31 +1,207 @@
 import { ArrowDownIcon, DownloadIcon } from "lucide-react";
-import { useCallback } from "react";
-import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { UIMessage } from "ai";
-import type { ComponentProps } from "react";
+import type { ComponentProps, Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useComposedRefs } from "@/lib/compose-refs";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
-export type ConversationProps = ComponentProps<typeof StickToBottom>;
+/** A user turn: `Message from="user"` sets this; a custom user bubble can too. */
+const USER_TURN_SELECTOR = '[data-from="user"]';
+/** Space kept above a pinned turn, matching ConversationContent's `p-4`. */
+const PIN_GAP_PX = 16;
+/** How far above the end still counts as "at the end". */
+const AT_END_THRESHOLD_PX = 8;
 
-export const Conversation = ({ className, ...props }: ConversationProps) => (
-  <StickToBottom
-    className={cn("relative flex-1 overflow-y-hidden", className)}
-    initial="smooth"
-    resize="smooth"
-    role="log"
-    {...props}
-  />
-);
+export interface ConversationScrollState {
+  /** False while the end of the content is below the viewport. */
+  isAtBottom: boolean;
+  /** Scroll to the end of the content once. The view does not follow later output. */
+  scrollToBottom: () => void;
+}
 
-export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>;
+interface ConversationInternalContextValue extends ConversationScrollState {
+  setIsAtBottom: Dispatch<SetStateAction<boolean>>;
+  scrollToBottomRef: MutableRefObject<() => void>;
+}
 
-export const ConversationContent = ({ className, ...props }: ConversationContentProps) => (
-  <StickToBottom.Content className={cn("flex flex-col gap-8 p-4", className)} {...props} />
-);
+const ConversationContext = createContext<ConversationInternalContextValue | null>(null);
+
+/** Scroll state of the nearest `Conversation`, for a custom scroll-to-end control. */
+export const useConversationScroll = (): ConversationScrollState => {
+  const context = useContext(ConversationContext);
+  return {
+    isAtBottom: context?.isAtBottom ?? true,
+    scrollToBottom: context?.scrollToBottom ?? (() => {}),
+  };
+};
+
+export type ConversationProps = ComponentProps<"div">;
+
+/**
+ * Scroll root of a chat log. When the user sends a message, the view scrolls once
+ * so that turn sits at the top, then stays put while the reply streams in below it
+ * (the "pin the turn, stop following" pattern). On mount it shows the latest turn.
+ */
+const Conversation = ({ className, ...props }: ConversationProps) => {
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const scrollToBottomRef = useRef<() => void>(() => {});
+  const scrollToBottom = useCallback(() => scrollToBottomRef.current(), []);
+  const value = useMemo(
+    () => ({ isAtBottom, scrollToBottom, setIsAtBottom, scrollToBottomRef }),
+    [isAtBottom, scrollToBottom],
+  );
+
+  return (
+    <ConversationContext.Provider value={value}>
+      <div className={cn("relative flex-1 overflow-hidden", className)} role="log" {...props} />
+    </ConversationContext.Provider>
+  );
+};
+
+/** React 18 wrapper for {@link Conversation}; see its documentation. */
+// React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.
+const ConversationWithRef = withRef("Conversation", Conversation);
+export { ConversationWithRef as Conversation };
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const scrollViewportTo = (viewport: HTMLElement, top: number, smooth: boolean): void => {
+  if (typeof viewport.scrollTo === "function") {
+    viewport.scrollTo({ top, behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" });
+  } else {
+    viewport.scrollTop = top;
+  }
+};
+
+/** Distance from the top of the scrollable area, independent of the scroll position. */
+const offsetWithin = (viewport: HTMLElement, edge: number): number =>
+  edge - viewport.getBoundingClientRect().top + viewport.scrollTop;
+
+export type ConversationContentProps = ComponentProps<"div"> & {
+  /** Classes for the scrolling viewport around the content. */
+  scrollClassName?: string;
+};
+
+const ConversationContent = ({ className, scrollClassName, children, ref, ...props }: ConversationContentProps) => {
+  const context = useContext(ConversationContext);
+  const setIsAtBottom = context?.setIsAtBottom;
+  const scrollToBottomRef = context?.scrollToBottomRef;
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const composedContentRef = useComposedRefs(contentRef, ref);
+  const [isScrollable, setIsScrollable] = useState(false);
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    const spacer = spacerRef.current;
+    if (!viewport || !content || !spacer) return;
+
+    const userTurns = () => [...content.querySelectorAll(USER_TURN_SELECTOR)];
+    const seenTurns = new WeakSet<Element>(userTurns());
+    let pinned: Element | null = null;
+    let frame = 0;
+
+    const contentEnd = () => offsetWithin(viewport, content.getBoundingClientRect().bottom);
+    const pinTarget = (turn: Element) =>
+      Math.max(0, offsetWithin(viewport, turn.getBoundingClientRect().top) - PIN_GAP_PX);
+
+    const reportAtBottom = () => {
+      setIsAtBottom?.(contentEnd() - (viewport.scrollTop + viewport.clientHeight) <= AT_END_THRESHOLD_PX);
+      setIsScrollable(viewport.scrollHeight > viewport.clientHeight + 1);
+    };
+
+    // The spacer lets a pinned turn reach the top while its reply is still short.
+    // It shrinks as the reply grows, so the total height (and scroll position) holds.
+    const sizeSpacer = () => {
+      const height = pinned ? Math.max(0, pinTarget(pinned) + viewport.clientHeight - contentEnd()) : 0;
+      spacer.style.height = `${height}px`;
+    };
+
+    const scrollToEnd = (smooth: boolean) => {
+      scrollViewportTo(viewport, Math.max(0, contentEnd() - viewport.clientHeight), smooth);
+    };
+
+    const update = () => {
+      frame = 0;
+      if (pinned && !pinned.isConnected) pinned = null;
+
+      const fresh = userTurns().filter((turn) => !seenTurns.has(turn));
+      fresh.forEach((turn) => seenTurns.add(turn));
+
+      if (fresh.length === 1) {
+        pinned = fresh[0];
+        sizeSpacer();
+        scrollViewportTo(viewport, pinTarget(pinned), true);
+      } else if (fresh.length > 1) {
+        // Several turns at once is a history load, not a send: show the latest.
+        pinned = null;
+        sizeSpacer();
+        scrollToEnd(false);
+      } else {
+        sizeSpacer();
+      }
+      reportAtBottom();
+    };
+
+    const schedule = () => {
+      if (frame) return;
+      frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(update) : 0;
+      if (!frame) update();
+    };
+
+    scrollToEnd(false);
+    reportAtBottom();
+    if (scrollToBottomRef) scrollToBottomRef.current = () => scrollToEnd(true);
+
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(content, { childList: true, subtree: true });
+    const resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    resizes?.observe(content);
+    resizes?.observe(viewport);
+    viewport.addEventListener("scroll", reportAtBottom, { passive: true });
+
+    return () => {
+      if (frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+      mutations.disconnect();
+      resizes?.disconnect();
+      viewport.removeEventListener("scroll", reportAtBottom);
+      if (scrollToBottomRef) scrollToBottomRef.current = () => {};
+    };
+  }, [setIsAtBottom, scrollToBottomRef]);
+
+  return (
+    <div
+      className={cn(
+        "size-full overflow-y-auto [scrollbar-gutter:stable_both-edges]",
+        // Only a viewport that actually scrolls becomes a tab stop.
+        isScrollable &&
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+        scrollClassName,
+      )}
+      data-scrollable={isScrollable || undefined}
+      ref={viewportRef}
+      tabIndex={isScrollable ? 0 : undefined}
+    >
+      <div className={cn("flex flex-col gap-8 p-4", className)} ref={composedContentRef} {...props}>
+        {children}
+      </div>
+      <div aria-hidden="true" data-slot="conversation-spacer" ref={spacerRef} />
+    </div>
+  );
+};
+
+// React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.
+const ConversationContentWithRef = withRef("ConversationContent", ConversationContent);
+export { ConversationContentWithRef as ConversationContent };
 
 export type ConversationEmptyStateProps = ComponentProps<"div"> & {
   title?: string;
@@ -64,7 +240,7 @@ export { ConversationEmptyStateWithRef as ConversationEmptyState };
 export type ConversationScrollButtonProps = ComponentProps<typeof Button>;
 
 const ConversationScrollButton = ({ className, ...props }: ConversationScrollButtonProps) => {
-  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  const { isAtBottom, scrollToBottom } = useConversationScroll();
 
   const handleScrollToBottom = useCallback(() => {
     scrollToBottom();

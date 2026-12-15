@@ -75,14 +75,12 @@ ref to. This matches the Radix roots they wrap. Put the ref on the `Trigger` or
 props, but the element is rendered by a third-party component whose props have
 no `ref` slot. Each library offers its own handle.
 
-| Component             | Root                                        | Use instead                                                                                                              |
-| --------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Conversation`        | use-stick-to-bottom `StickToBottom`         | `contextRef`, whose `scrollRef` holds the scroll container                                                               |
-| `ConversationContent` | use-stick-to-bottom `StickToBottom.Content` | `contextRef` on `Conversation`, whose `contentRef` holds this node                                                       |
-| `ResizablePanelGroup` | react-resizable-panels `Group`              | `elementRef` for the DOM node, `groupRef` for the imperative handle                                                      |
-| `ResizablePanel`      | react-resizable-panels `Panel`              | `elementRef` for the DOM node, `panelRef` for the imperative handle                                                      |
-| `ResizableHandle`     | react-resizable-panels `Separator`          | `elementRef` for the DOM node                                                                                            |
-| `CalendarDayButton`   | react-day-picker `DayButton`                | Not rendered by consumers. `Calendar` passes it to DayPicker, which supplies no ref. It keeps its own ref to move focus. |
+| Component             | Root                               | Use instead                                                                                                              |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ResizablePanelGroup` | react-resizable-panels `Group`     | `elementRef` for the DOM node, `groupRef` for the imperative handle                                                      |
+| `ResizablePanel`      | react-resizable-panels `Panel`     | `elementRef` for the DOM node, `panelRef` for the imperative handle                                                      |
+| `ResizableHandle`     | react-resizable-panels `Separator` | `elementRef` for the DOM node                                                                                            |
+| `CalendarDayButton`   | react-day-picker `DayButton`       | Not rendered by consumers. `Calendar` passes it to DayPicker, which supplies no ref. It keeps its own ref to move focus. |
 
 **They take data, not DOM props.** Their props are data and callbacks rather than
 DOM attributes. They are never placed directly under an `asChild`, and most of them
@@ -723,7 +721,7 @@ import type { ButtonProps, BarChartProps, BarDataSeries } from "@tetrascience-np
 
 ## Testing your app with Jest
 
-The kit ships dual ESM + CJS output, so Jest's CommonJS runtime can load every component directly — no need to mock the package. What Jest _can't_ load are a few third-party dependencies that publish ESM-only (the streamdown/markdown stack, shiki, `use-stick-to-bottom`, `react-resizable-panels`) and optional peers you may not have installed (`plotly.js-dist`, `@rdkit/rdkit`). The kit ships a single setup file that stubs exactly those, plus the jsdom shims Radix-based components need (ResizeObserver, matchMedia, pointer capture, …).
+The kit ships dual ESM + CJS output, so Jest's CommonJS runtime can load every component directly — no need to mock the package. What Jest _can't_ load are a few third-party dependencies that publish ESM-only (the streamdown/markdown stack, shiki, `react-resizable-panels`) and optional peers you may not have installed (`plotly.js-dist`, `@rdkit/rdkit`). The kit ships a single setup file that stubs exactly those, plus the jsdom shims Radix-based components need (ResizeObserver, matchMedia, pointer capture, …).
 
 Add one line to `jest.config.js`:
 

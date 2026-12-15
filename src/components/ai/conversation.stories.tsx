@@ -61,24 +61,49 @@ const PIN_REPLY =
     8,
   );
 
+type PinTurn = { id: number; question: string; note?: string; reply: string };
+
 const PinTurnHarness = () => {
-  const [turns, setTurns] = useState<{ id: number; question: string; reply: string }[]>([
+  const [turns, setTurns] = useState<PinTurn[]>([
     { id: 0, question: "What does the conversation do on load?", reply: "It shows the latest turn." },
   ]);
+  const [streaming, setStreaming] = useState(false);
+  const [sent, setSent] = useState(0);
+  const [earlier, setEarlier] = useState(0);
 
   const send = () => {
-    const id = turns.length;
+    const id = sent + 1;
+    setSent(id);
+    setStreaming(true);
     setTurns((prev) => [...prev, { id, question: `Question ${id}: how does pinning work?`, reply: "" }]);
     let length = 0;
     const timer = setInterval(() => {
       length += 30;
       setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, reply: PIN_REPLY.slice(0, length) } : turn)));
-      if (length >= PIN_REPLY.length) clearInterval(timer);
+      if (length >= PIN_REPLY.length) {
+        clearInterval(timer);
+        setStreaming(false);
+      }
     }, 40);
   };
 
+  // Older history arrives above the current turns, as with upward pagination.
+  const loadEarlier = () => {
+    const id = -(earlier + 1);
+    setEarlier(earlier + 1);
+    setTurns((prev) => [{ id, question: `Older question ${-id}`, reply: "An older answer." }, ...prev]);
+  };
+
+  // A saved question arrives with its tool note and reply, as when a history page loads.
+  const loadSaved = () => {
+    setTurns((prev) => [
+      ...prev,
+      { id: 100 + prev.length, question: "A saved question", note: "Searched the docs.", reply: PIN_REPLY },
+    ]);
+  };
+
   return (
-    <div className="flex h-[420px] w-full max-w-2xl flex-col">
+    <div className="flex h-[420px] w-full max-w-2xl flex-col" data-streaming={streaming}>
       <Conversation>
         <ConversationContent>
           {turns.map((turn) => (
@@ -88,6 +113,13 @@ const PinTurnHarness = () => {
                   <MessageResponse>{turn.question}</MessageResponse>
                 </MessageContent>
               </Message>
+              {turn.note ? (
+                <Message from="assistant">
+                  <MessageContent>
+                    <MessageResponse>{turn.note}</MessageResponse>
+                  </MessageContent>
+                </Message>
+              ) : null}
               <Message from="assistant">
                 <MessageContent>
                   <MessageResponse>{turn.reply || "…"}</MessageResponse>
@@ -98,10 +130,18 @@ const PinTurnHarness = () => {
         </ConversationContent>
         <ConversationScrollButton aria-label="Scroll to latest message" />
       </Conversation>
-      <div className="border-t p-2">
-        <button className="rounded border px-3 py-1 text-sm" onClick={send} type="button">
-          Send
-        </button>
+      <div className="flex gap-2 border-t p-2">
+        {(
+          [
+            ["Send", send],
+            ["Load earlier", loadEarlier],
+            ["Load saved turn", loadSaved],
+          ] as const
+        ).map(([label, onClick]) => (
+          <button className="rounded border px-3 py-1 text-sm" key={label} onClick={onClick} type="button">
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -287,11 +327,30 @@ export const PinTurnOnSend: Story = {
       await expect(Math.abs(viewport.scrollTop - pinnedAt)).toBeLessThanOrEqual(1);
     });
 
+    await step("Older turns loaded above do not move the view to them", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Load earlier" }));
+      const older = await canvas.findByTestId("question--1");
+      // Long enough for a smooth scroll to the older turn to land, if one started.
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await expect(topWithin(viewport, older)).toBeLessThan(0);
+    });
+
     await step("A user scroll during the stream is kept", async () => {
       viewport.scrollTop = 0;
       await nextFrame();
       await nextFrame();
       await expect(viewport.scrollTop).toBe(0);
+    });
+
+    await step("A saved question that arrives with several replies shows the end", async () => {
+      await waitFor(() => expect(canvasElement.querySelector('[data-streaming="false"]')).not.toBeNull(), {
+        timeout: 8000,
+      });
+      await userEvent.click(canvas.getByRole("button", { name: "Load saved turn" }));
+      await waitFor(() =>
+        expect(viewport.scrollTop + viewport.clientHeight).toBeGreaterThanOrEqual(viewport.scrollHeight - 8),
+      );
+      await expect(canvas.queryByRole("button", { name: "Scroll to latest message" })).toBeNull();
     });
   },
   parameters: {

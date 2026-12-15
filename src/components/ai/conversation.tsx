@@ -9,8 +9,9 @@ import { useComposedRefs } from "@/lib/compose-refs";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
-/** A user turn: `Message from="user"` sets this; a custom user bubble can too. */
-const USER_TURN_SELECTOR = '[data-from="user"]';
+/** A turn: `Message` sets `data-from` to its role; a custom bubble can too. */
+const TURN_SELECTOR = "[data-from]";
+const isUserTurn = (turn: Element) => turn.getAttribute("data-from") === "user";
 /** Space kept above a pinned turn, matching ConversationContent's `p-4`. */
 const PIN_GAP_PX = 16;
 /** How far above the end still counts as "at the end". */
@@ -105,8 +106,8 @@ const ConversationContent = ({ className, scrollClassName, children, ref, ...pro
     const spacer = spacerRef.current;
     if (!viewport || !content || !spacer) return;
 
-    const userTurns = () => [...content.querySelectorAll(USER_TURN_SELECTOR)];
-    const seenTurns = new WeakSet<Element>(userTurns());
+    const turns = () => [...content.querySelectorAll(TURN_SELECTOR)];
+    const seenTurns = new WeakSet<Element>(turns());
     let pinned: Element | null = null;
     let frame = 0;
 
@@ -134,15 +135,29 @@ const ConversationContent = ({ className, scrollClassName, children, ref, ...pro
       frame = 0;
       if (pinned && !pinned.isConnected) pinned = null;
 
-      const fresh = userTurns().filter((turn) => !seenTurns.has(turn));
+      const all = turns();
+      const fresh = all.filter((turn) => !seenTurns.has(turn));
       fresh.forEach((turn) => seenTurns.add(turn));
+      const freshUser = fresh.filter(isUserTurn);
+      const userTurns = all.filter(isUserTurn);
+      const addsLastUserTurn = freshUser.length > 0 && freshUser.at(-1) === userTurns.at(-1);
+      const sent = freshUser[0];
+      // A send appends one user turn as the newest content, with at most one reply
+      // turn (a placeholder or the start of the stream) after it. Anything else that
+      // adds the last user turn is a history load: show the end. Turns added above
+      // it (older history) leave the scroll position alone.
+      const isSend =
+        addsLastUserTurn &&
+        freshUser.length === 1 &&
+        fresh.length <= 2 &&
+        fresh[0] === sent &&
+        all.indexOf(sent) === all.length - fresh.length;
 
-      if (fresh.length === 1) {
-        pinned = fresh[0];
+      if (isSend) {
+        pinned = sent;
         sizeSpacer();
-        scrollViewportTo(viewport, pinTarget(pinned), true);
-      } else if (fresh.length > 1) {
-        // Several turns at once is a history load, not a send: show the latest.
+        scrollViewportTo(viewport, pinTarget(sent), true);
+      } else if (addsLastUserTurn) {
         pinned = null;
         sizeSpacer();
         scrollToEnd(false);

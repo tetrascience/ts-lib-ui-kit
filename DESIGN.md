@@ -116,9 +116,10 @@ import {
 | `Avatar`                 | Data Display       | `avatar`                   | —                                                        | Stable |
 | `Badge`                  | Data Display       | `badge`                    | —                                                        | Stable |
 | `Carousel`               | Data Display       | `carousel`                 | —                                                        | Stable |
-| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter       | Stable |
+| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki, optional folding | Stable |
 | `DataTable`              | Data Display       | —                          | TanStack Table wrapper, pagination, column toggle        | In Dev |
 | `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
+| `JsonViewer`             | Data Display       | —                          | Foldable JSON viewer, Tree + CodeBlock views (POC)       | In Dev |
 | `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |
 | `Snippet`                | Data Display       | —                          | Copy-to-clipboard command box, built on InputGroup       | Stable |
 | `Table`                  | Data Display       | `table`                    | —                                                        | Stable |

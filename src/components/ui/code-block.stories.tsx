@@ -8,6 +8,7 @@ import {
   CodeBlockContainer,
   CodeBlockCopyButton,
   CodeBlockFilename,
+  CodeBlockFoldButton,
   CodeBlockHeader,
   CodeBlockLanguageSelector,
   CodeBlockLanguageSelectorContent,
@@ -82,6 +83,87 @@ export const WithLineNumbers: Story = {
   },
   parameters: {
     zephyr: { testCaseId: "SW-T4692" },
+  },
+};
+
+const jsonExample = JSON.stringify(
+  {
+    id: "run-0042",
+    instrument: { type: "plate-reader", model: "PR-96", firmware: "2.4.1" },
+    wells: [
+      { well: "A1", absorbance: 0.412, flags: [] },
+      { well: "A2", absorbance: 0.398, flags: ["saturated"] },
+    ],
+    status: "complete",
+  },
+  null,
+  2,
+);
+
+/**
+ * `foldable` adds a fold control to every line that opens an indented block, and
+ * `CodeBlockFoldButton` folds or unfolds them all from the header. Ranges come from indentation, so
+ * it works for any language. Line numbers keep their source values across a fold.
+ */
+export const Foldable: Story = {
+  render: () => (
+    <div className="grid max-w-5xl gap-4 lg:grid-cols-2">
+      <CodeBlock code={jsonExample} language="json" showLineNumbers foldable defaultFoldedLines={new Set([3])}>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <CodeBlockFilename>run-0042.json</CodeBlockFilename>
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockFoldButton />
+            <CodeBlockCopyButton />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+      </CodeBlock>
+      <CodeBlock code={pythonExample} language="python" showLineNumbers foldable>
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            <CodeBlockFilename>fibonacci.py</CodeBlockFilename>
+          </CodeBlockTitle>
+          <CodeBlockActions>
+            <CodeBlockFoldButton />
+            <CodeBlockCopyButton />
+          </CodeBlockActions>
+        </CodeBlockHeader>
+      </CodeBlock>
+    </div>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const [json, python] = [...canvasElement.querySelectorAll<HTMLElement>("[data-language]")];
+    const numbers = (block: HTMLElement) =>
+      [...block.querySelectorAll("[data-slot=code-block-line-number]")].map((element) => element.textContent);
+
+    await step("A line listed in defaultFoldedLines starts folded, closing bracket joined on", async () => {
+      await expect(within(json).getByRole("button", { name: "Unfold line 3" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await expect(numbers(json).slice(0, 4)).toEqual(["1", "2", "3", "8"]);
+      await expect(json.querySelector('[data-line="3"]')).toHaveTextContent('"instrument": {…},');
+    });
+
+    await step("The fold control toggles a block", async () => {
+      await userEvent.click(within(json).getByRole("button", { name: "Unfold line 3" }));
+      await expect(numbers(json).slice(0, 5)).toEqual(["1", "2", "3", "4", "5"]);
+      await userEvent.click(within(json).getByRole("button", { name: "Fold line 8" }));
+      await expect(numbers(json)).not.toContain("9");
+    });
+
+    await step("Fold all keeps the root object open and folds what is inside it", async () => {
+      await userEvent.click(within(json).getByRole("button", { name: "Fold all" }));
+      await expect(numbers(json)).toEqual(["1", "2", "3", "8", "22", "23"]);
+      await userEvent.click(within(json).getByRole("button", { name: "Unfold all" }));
+      await expect(numbers(json)).toHaveLength(jsonExample.split("\n").length);
+    });
+
+    await step("Indentation folding works without brackets", async () => {
+      await userEvent.click(within(python).getByRole("button", { name: "Fold line 1" }));
+      await expect(numbers(python).slice(0, 2)).toEqual(["1", "6"]);
+    });
   },
 };
 

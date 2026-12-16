@@ -1,5 +1,7 @@
 import { expect, waitFor, within } from "storybook/test";
 
+import { expectChartFitsItsBox } from "../../../../.storybook/chart-assertions";
+
 import { LinePlot } from "./LinePlot";
 
 import type { LineDataSeries } from "./LinePlot";
@@ -317,6 +319,8 @@ export const Basic: Story = {
       expect(canvas.getByText("Data A")).toBeInTheDocument();
       expect(canvas.getByText("Data F")).toBeInTheDocument();
     });
+
+    await step("Chart fits its box", () => expectChartFitsItsBox(canvasElement));
   },
 };
 

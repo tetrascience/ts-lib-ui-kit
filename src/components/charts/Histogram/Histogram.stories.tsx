@@ -1,5 +1,7 @@
 import { expect, waitFor, within } from "storybook/test";
 
+import { expectChartFitsItsBox } from "../../../../.storybook/chart-assertions";
+
 import { Histogram } from "./Histogram";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -67,6 +69,8 @@ export const Default: Story = {
       const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
       expect(bars.length).toBeGreaterThan(0);
     });
+
+    await step("Chart fits its box", () => expectChartFitsItsBox(canvasElement));
   },
 };
 

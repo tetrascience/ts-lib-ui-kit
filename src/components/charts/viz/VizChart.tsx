@@ -40,6 +40,11 @@ export interface VizChartProps {
   brush?: VizProps["brush"];
   /** Called with the records a brush covers, or null when the brush clears. */
   onBrush?: VizProps["onBrush"];
+  /**
+   * Called with the height the plot is drawn at once the headline and legend are taken off the
+   * chart's own, and again when it changes. For a chart that sizes its marks from the plot.
+   */
+  onPlotHeight?: (plotHeight: number) => void;
 }
 
 /**
@@ -76,6 +81,18 @@ interface Bleed {
 const NO_BLEED: Bleed = { left: 0, right: 0 };
 
 /**
+ * The least height the plot is drawn at, in pixels. A box shorter than its own headline and legend
+ * would otherwise leave the plot nothing, and Viz reads a height of 0 as unset and draws at its
+ * 320px default. Such a chart runs past its box instead, at a size that stays put.
+ */
+export const MIN_PLOT_HEIGHT = 48;
+
+/** The plot's share of a chart `boxHeight` tall, once `extra` pixels of headline and legend come off. */
+export function plotHeightIn(boxHeight: number, extra: number): number {
+  return Math.max(Math.round(boxHeight) - extra, MIN_PLOT_HEIGHT);
+}
+
+/**
  * The element Viz measures for the plot's width, when the legend is stacked above or below it.
  * A legend beside the plot is left alone, since the plot then ends at the legend and not the edge.
  * `viz-theme.css` widens the same element.
@@ -101,7 +118,18 @@ function bleedOf(plot: Element): Bleed {
   return { left: Math.max(Math.round(left), 0), right: Math.max(Math.round(right), 0) };
 }
 
-export function VizChart({ spec, data, palettes, width, height, keyField, onSelect, brush, onBrush }: VizChartProps) {
+export function VizChart({
+  spec,
+  data,
+  palettes,
+  width,
+  height,
+  keyField,
+  onSelect,
+  brush,
+  onBrush,
+  onPlotHeight,
+}: VizChartProps) {
   // Viz draws 320px tall unless the spec states a height, and it does not measure its parent. An
   // omitted height is therefore measured from the wrapper, so the chart fills the space it is given.
   const { Viz } = getLoadedViz().react;
@@ -118,12 +146,19 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
   }, [height, wrapperRef]);
   const fillsParent = height === undefined && parentHasHeight;
 
-  // Viz reads the spec height as the plot's, and draws the headline and legend on top of it. A
-  // chart that fills its parent takes that extra off, so the whole figure fits the space.
+  // Viz reads the spec height as the plot's, and draws the headline and legend on top of it. The
+  // chart's height, stated or filled, is the whole figure's, as it was with Plotly, so that extra
+  // comes off the plot and the figure fits its box.
   const figureRef = useRef<HTMLDivElement>(null);
   const drawnHeight = useRef<number | undefined>(undefined);
   const [extra, setExtra] = useState(0);
-  const filledHeight = fillsParent && measured.height > 0 ? Math.max(measured.height - extra, 0) : undefined;
+  const boxHeight = height ?? (fillsParent && measured.height > 0 ? measured.height : undefined);
+  const plotHeight = boxHeight === undefined ? undefined : plotHeightIn(boxHeight, extra);
+  const onPlotHeightRef = useRef(onPlotHeight);
+  onPlotHeightRef.current = onPlotHeight;
+  useLayoutEffect(() => {
+    if (plotHeight !== undefined) onPlotHeightRef.current?.(plotHeight);
+  }, [plotHeight]);
 
   // Viz sizes the margins around the plot from an estimate of the tick labels, which leaves a gap
   // either side of what it draws. The gap is read off the drawing and handed to the stylesheet,
@@ -147,7 +182,7 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
     setBleed((previous) => (previous.left === next.left && previous.right === next.right ? previous : next));
   }, []);
   useLayoutEffect(() => {
-    drawnHeight.current = filledHeight;
+    drawnHeight.current = plotHeight;
     measure();
   });
   useEffect(() => {
@@ -164,20 +199,19 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
     };
   }, [measure]);
 
-  const resolvedHeight = height ?? filledHeight;
-
   const sized = useMemo<ChartSpec>(
     () => ({
       ...alongTheRule(plotlyDefaults(spec)),
       ...(width === undefined ? {} : { width }),
-      ...(resolvedHeight === undefined ? {} : { height: resolvedHeight }),
+      ...(plotHeight === undefined ? {} : { height: plotHeight }),
     }),
-    [spec, width, resolvedHeight],
+    [spec, width, plotHeight],
   );
 
   return (
     <div
       ref={wrapperRef}
+      data-ts-chart-box=""
       style={{ width: width ?? "100%", height: height ?? (parentHasHeight ? "100%" : undefined) }}
       className="relative min-h-0 min-w-0"
     >

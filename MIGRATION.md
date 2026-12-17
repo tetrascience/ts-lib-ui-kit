@@ -86,7 +86,8 @@ JSDoc carries the same list.
 ### Other changes you may notice
 
 - **A chart's `height` is the whole figure,** title and legend included, as it was in 1.1.x. A chart
-  without a `height` still fills its container.
+  without a `height` still fills its container. A chart too short for its own title and legend keeps
+  a 48px plot and runs past its box.
 - **The kit's typeface is Inter Tight** instead of Inter. It is the narrower cut, so the same text
   sets slightly narrower. Column widths in dense tables and filter lists can shift, so check any
   layout you tuned to the old widths.
@@ -113,12 +114,6 @@ through `Chart`, so nothing you already use changes. Prefer `Chart` in new code.
 | `scatterInteractive`                                            | `ScatterPlotInteractive`          | `tooltip.content`, `tooltip.enabled`, `showColorBar` and `colorMapping.colorScale` are ignored  |
 | `chromatogram`, `stackedChromatogram`, `electropherogram`       | `Chromatogram`, and so on         | Click and hover selection, annotation arrows and the Plotly spline are not supported            |
 | `plateMap`                                                      | `PlateMap`                        | One point per well. Region fills, the x-axis title position and the colour-bar placement differ |
-
-A chart's `height` is the height of the whole figure: headline, legend and plot, as it was with Plotly. 1.2.0 read it as
-the plot's alone and drew the headline and legend on top, so a titled chart ran past its box. From the release after 1.2.0
-the headline and legend come off the plot instead, which makes the plot of a titled or legended chart shorter than 1.2.0
-drew it (by about 30px for a title, and more for a legend that wraps). If you raised `height` on 1.2.0 to make room for
-them, lower it again. A box too short for its own headline and legend keeps a 48px plot and runs past the box.
 
 Plotly is still needed only by `ChartTooltip`, a public export that reads Plotly hover events. It and the Plotly peer go with the 2.0 removal.
 

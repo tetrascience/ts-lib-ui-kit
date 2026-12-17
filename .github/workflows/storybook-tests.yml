@@ -2,6 +2,12 @@ name: Storybook Tests
 
 on:
   deployment_status:
+  # A release tag (created by the Release workflow) runs the suite against that
+  # tag; "Report Test Results to Zephyr" then files the results in a new test
+  # cycle under that version's folder for QE. See CONTRIBUTING.md › Release Process.
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       test_cases:
@@ -15,8 +21,8 @@ permissions:
 jobs:
   storybook-tests:
     name: Storybook E2E Tests
-    # Only run on non-forked repos, on successful Storybook-related deployments or manual triggers
-    if: github.event.repository.fork == false && (github.event_name == 'workflow_dispatch' || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && contains(fromJSON('["Preview", "Production"]'), github.event.deployment.environment)))
+    # Only run on non-forked repos, on release tags, successful Storybook-related deployments or manual triggers
+    if: github.event.repository.fork == false && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && contains(fromJSON('["Preview", "Production"]'), github.event.deployment.environment)))
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.59.0-noble
@@ -43,7 +49,9 @@ jobs:
         run: yarn test:storybook:ci
         continue-on-error: true
         id: test
-        # 👇 Pass the Storybook URL as an environment variable
+        # 👇 Pass the Storybook URL as an environment variable. Empty outside a
+        # deployment event (tag push, manual dispatch): vite.config.ts then falls
+        # back to the local Storybook, and the stories are built from the checkout.
         env:
           SB_URL: "${{ github.event.deployment_status.environment_url }}"
 

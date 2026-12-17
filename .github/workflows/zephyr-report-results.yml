@@ -2,6 +2,9 @@ name: Report Test Results to Zephyr
 
 # This workflow reports Storybook test results to Zephyr Scale.
 # - Automatic (workflow_run): Uses persistent cycle for main, or find-or-create for feature branches
+# - Release tag (workflow_run of a `vX.Y.Z` tag run): find-or-create the cycle
+#   "React UI Lib vX.Y.Z - Storybook Tests" in the test-cycle folder "React UI Lib vX.Y.Z",
+#   and show its key in the run summary for the QE handoff
 # - Manual (workflow_dispatch): Reports to an existing test cycle you specify
 
 on:
@@ -19,12 +22,21 @@ on:
         required: true
         type: string
 
+# Names the run after what was tested, so a release's report (whose summary holds
+# the Zephyr cycle key) is easy to find in the Actions list.
+run-name: Zephyr report · ${{ github.event.workflow_run.head_branch || inputs.test_cycle }}
+
 permissions:
   contents: read
   actions: read
 
 jobs:
   report:
+    # One report at a time per branch/tag, so two runs for the same release can't
+    # both miss the cycle (or its folder) and create it twice.
+    concurrency:
+      group: zephyr-report-${{ github.event.workflow_run.head_branch || inputs.test_cycle }}
+      cancel-in-progress: false
     # Run on workflow_run (when Storybook Tests completes) or workflow_dispatch (manual).
     # For the workflow_run path, require the triggering run to originate from THIS
     # repository (not a fork). This job is privileged (holds ZEPHYR_TOKEN + JFrog
@@ -78,9 +90,31 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ inputs.run_id || github.event.workflow_run.id }}
 
-      # Restore cached cycle key for feature branches (not main, not workflow_dispatch)
+      # A Storybook Tests run on a release tag (tag push, or a manual dispatch with
+      # ref=vX.Y.Z) reports `head_branch` as the tag name. A branch can carry the
+      # same name, so the run counts as a release only when the tag exists in this
+      # repository and points at the commit that was tested. The ref name is read
+      # from the environment, never interpolated into the script.
+      - name: Detect release tag
+        id: release
+        if: github.event_name == 'workflow_run'
+        env:
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            # Lists the tag and, for an annotated tag, the commit it peels to (last).
+            tag_sha=$(git ls-remote origin "refs/tags/$HEAD_REF" "refs/tags/$HEAD_REF^{}" | tail -n 1 | cut -f 1)
+            if [[ -n "$tag_sha" && "$tag_sha" == "$HEAD_SHA" ]]; then
+              echo "tag=$HEAD_REF" >> "$GITHUB_OUTPUT"
+              echo "Release tag run: $HEAD_REF"
+            fi
+          fi
+
+      # Restore cached cycle key for feature branches (not main, not a release tag, not workflow_dispatch).
+      # Release cycles are looked up in Zephyr by name instead, so a tag never reuses another tag's key.
       - name: Restore cached cycle key
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main'
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && steps.release.outputs.tag == ''
         id: cache-cycle
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
@@ -89,12 +123,15 @@ jobs:
 
       # Report test results to Zephyr Scale
       # - main branch or workflow_dispatch: Uses provided/hardcoded cycle key
+      # - release tags: Find-or-create the release cycle inside the version's test-cycle folder
       # - feature branches: Find-or-create cycle, cached per branch
+      # The script writes the cycle key and a link to it to the run summary.
       - name: Report results to Zephyr
         env:
           ZEPHYR_TOKEN: ${{ secrets.ZEPHYR_TOKEN }}
           ZEPHYR_BRANCH: ${{ github.event.workflow_run.head_branch || '' }}
           ZEPHYR_CYCLE_KEY: ${{ inputs.test_cycle || (github.event.workflow_run.head_branch == 'main' && 'SW-R33') || '' }}
+          ZEPHYR_RELEASE_TAG: ${{ steps.release.outputs.tag || '' }}
           ZEPHYR_CYCLE_CACHE_FILE: .zephyr-cycle-key
           JUNIT_PATH: test-results/storybook-junit.xml
           # For workflow_run, link to the triggering workflow; for workflow_dispatch, link to the specified run
@@ -103,7 +140,7 @@ jobs:
 
       # Save cycle key to cache for feature branches (after script creates it)
       - name: Save cycle key to cache
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && steps.cache-cycle.outputs.cache-hit != 'true'
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && steps.release.outputs.tag == '' && steps.cache-cycle.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: .zephyr-cycle-key

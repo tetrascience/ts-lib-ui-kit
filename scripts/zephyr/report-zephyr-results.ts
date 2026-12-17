@@ -16,7 +16,16 @@
  *
  * Cycle Selection (in priority order):
  *   ZEPHYR_CYCLE_KEY - Use this existing cycle key (for main branch or workflow_dispatch)
+ *   ZEPHYR_RELEASE_TAG - Release tag (`vX.Y.Z`): find-or-create the cycle
+ *     `React UI Lib vX.Y.Z - Storybook Tests` inside the test-cycle folder
+ *     `React UI Lib vX.Y.Z` (also found or created). Looked up in Zephyr by name on
+ *     every run, never read from the cache file.
  *   ZEPHYR_BRANCH + ZEPHYR_CYCLE_CACHE_FILE - Find-or-create cycle for feature branches
+ *
+ * Output:
+ *   GITHUB_STEP_SUMMARY - When set (GitHub Actions), the cycle key, a link to it and
+ *     the result counts are appended to the run summary.
+ *   JIRA_BASE_URL - Jira site the cycle link points at (default: TetraScience's)
  */
 
 import fs from "fs";
@@ -326,6 +335,7 @@ interface TestResult {
 
 const ZEPHYR_BASE_URL = "https://api.zephyrscale.smartbear.com/v2";
 const PROJECT_KEY = process.env.ZEPHYR_PROJECT_KEY || "SW";
+const JIRA_BASE_URL = (process.env.JIRA_BASE_URL || "https://tetrascience.atlassian.net").replace(/\/+$/, "");
 const JUNIT_PATH = process.env.JUNIT_PATH || "test-results/storybook-junit.xml";
 
 /** Directory where the Storybook vitest setup writes per-story screenshots (`<zephyrId>.png`). */
@@ -401,22 +411,125 @@ export function sanitizeBranchName(branch: string): string {
   return branch.replace(/[^a-zA-Z0-9\-_/]/g, "-");
 }
 
+/** The slice of `ZephyrClient` that cycle resolution uses (kept structural so tests can fake it). */
+export interface ZephyrCycleApi {
+  request<T>(method: string, path: string, body?: unknown): Promise<T>;
+  listFolders(
+    projectKey: string,
+    folderType: "TEST_CYCLE",
+  ): Promise<Array<{ id: number; name: string; parentId: number | null }>>;
+  createFolder(projectKey: string, name: string, folderType: "TEST_CYCLE", parentId: number | null): Promise<number>;
+}
+
+export interface ResolvedCycle {
+  cycleKey: string;
+  source: string;
+  /** Set when the run reports a release: the tag, and the cycle and folder it was filed under. */
+  release?: { tag: string; cycleName: string; folderName: string };
+}
+
 /**
  * Creates a new test cycle and returns its key.
  * The library's `ZephyrClient` has no cycle-creation method, so we use its generic
  * `request()` — this still routes through the shared auth/timeout/error handling.
  */
-async function createTestCycle(client: ZephyrClient, name: string): Promise<string> {
-  const data = await client.request<{ key: string }>("POST", "/testcycles", { projectKey: PROJECT_KEY, name });
+async function createTestCycle(client: ZephyrCycleApi, name: string, folderId?: number): Promise<string> {
+  const data = await client.request<{ key: string }>("POST", "/testcycles", {
+    projectKey: PROJECT_KEY,
+    name,
+    ...(folderId === undefined ? {} : { folderId }),
+  });
   return data.key;
+}
+
+/**
+ * Returns the release tag (`vX.Y.Z`) a ref names, or null when it is not one.
+ * Accepts the bare tag or `refs/tags/vX.Y.Z`. Prerelease and build suffixes are
+ * rejected on purpose: only a full release gets a QE handoff cycle.
+ */
+export function parseReleaseTag(ref: string | undefined): string | null {
+  const tag = ref?.trim().replace(/^refs\/tags\//, "") ?? "";
+  return /^v\d+\.\d+\.\d+$/.test(tag) ? tag : null;
+}
+
+/** Test-cycle folder a release's cycle is filed under — one per release, as QE names them. */
+export function releaseFolderName(tag: string): string {
+  return `React UI Lib ${tag}`;
+}
+
+/** Name of the cycle holding a release's Storybook results. */
+export function releaseCycleName(tag: string): string {
+  return `${releaseFolderName(tag)} - Storybook Tests`;
+}
+
+/**
+ * Finds the TEST_CYCLE folder for a release, creating it at the root when missing.
+ * A folder of that name is reused wherever it sits (root preferred), so a folder
+ * QE has moved under a parent is not duplicated at the root.
+ */
+export async function findOrCreateReleaseFolder(client: ZephyrCycleApi, tag: string): Promise<number> {
+  const name = releaseFolderName(tag);
+  const matches = (await client.listFolders(PROJECT_KEY, "TEST_CYCLE")).filter((f) => f.name === name);
+  const existing = matches.find((f) => f.parentId === null) ?? matches[0];
+  if (existing) {
+    console.log(`[INFO] Using test-cycle folder: ${name} (id ${existing.id})`);
+    return existing.id;
+  }
+  const id = await client.createFolder(PROJECT_KEY, name, "TEST_CYCLE", null);
+  console.log(`[SUCCESS] Created test-cycle folder: ${name} (id ${id})`);
+  return id;
+}
+
+const CYCLE_PAGE_SIZE = 100;
+
+/** Finds a cycle by exact name inside a folder; null when the folder has none. */
+export async function findCycleInFolder(
+  client: ZephyrCycleApi,
+  folderId: number,
+  name: string,
+): Promise<string | null> {
+  for (let startAt = 0; ; startAt += CYCLE_PAGE_SIZE) {
+    const page = await client.request<{ values?: Array<{ key: string; name: string }>; isLast?: boolean }>(
+      "GET",
+      `/testcycles?projectKey=${PROJECT_KEY}&folderId=${folderId}&startAt=${startAt}&maxResults=${CYCLE_PAGE_SIZE}`,
+    );
+    const values = page.values ?? [];
+    const match = values.find((cycle) => cycle.name === name);
+    if (match) return match.key;
+    if (page.isLast !== false || values.length === 0) return null;
+  }
+}
+
+/**
+ * Resolves the cycle for a release tag: the cycle `React UI Lib vX.Y.Z - Storybook
+ * Tests` inside the folder `React UI Lib vX.Y.Z`. Both are looked up in Zephyr by
+ * name and created only when missing, so a re-run for the same tag reuses them and
+ * a run for another tag can never pick them up (no cache file is involved).
+ */
+export async function resolveReleaseCycle(client: ZephyrCycleApi, tag: string): Promise<ResolvedCycle> {
+  const folderName = releaseFolderName(tag);
+  const cycleName = releaseCycleName(tag);
+  const release = { tag, cycleName, folderName };
+
+  const folderId = await findOrCreateReleaseFolder(client, tag);
+  const existingKey = await findCycleInFolder(client, folderId, cycleName);
+  if (existingKey) {
+    return { cycleKey: existingKey, source: `existing release cycle "${cycleName}"`, release };
+  }
+
+  console.log(`[INFO] Creating test cycle: ${cycleName}`);
+  const cycleKey = await createTestCycle(client, cycleName, folderId);
+  console.log(`[SUCCESS] Created test cycle: ${cycleKey}`);
+  return { cycleKey, source: `newly created release cycle "${cycleName}"`, release };
 }
 
 /**
  * Determines which test cycle to use based on environment variables.
  * Returns the cycle key (existing or newly created) and the source.
  */
-async function resolveCycleKey(client: ZephyrClient): Promise<{ cycleKey: string; source: string }> {
+export async function resolveCycleKey(client: ZephyrCycleApi): Promise<ResolvedCycle> {
   const cycleKey = process.env.ZEPHYR_CYCLE_KEY?.trim();
+  const releaseTag = process.env.ZEPHYR_RELEASE_TAG?.trim();
   const branch = process.env.ZEPHYR_BRANCH?.trim();
   const cacheFile = process.env.ZEPHYR_CYCLE_CACHE_FILE || ".zephyr-cycle-key";
 
@@ -425,7 +538,14 @@ async function resolveCycleKey(client: ZephyrClient): Promise<{ cycleKey: string
     return { cycleKey, source: "explicit (ZEPHYR_CYCLE_KEY)" };
   }
 
-  // Priority 2: Feature branch - check cache first, then create new cycle
+  // Priority 2: Release tag - a named cycle inside that release's folder
+  if (releaseTag) {
+    const tag = parseReleaseTag(releaseTag);
+    if (!tag) throw new Error(`ZEPHYR_RELEASE_TAG is not a release tag (expected vX.Y.Z): ${releaseTag}`);
+    return resolveReleaseCycle(client, tag);
+  }
+
+  // Priority 3: Feature branch - check cache first, then create new cycle
   if (branch) {
     const cachedKey = getCachedCycleKey(cacheFile);
     if (cachedKey) {
@@ -446,7 +566,58 @@ async function resolveCycleKey(client: ZephyrClient): Promise<{ cycleKey: string
     return { cycleKey: newKey, source: "newly created" };
   }
 
-  throw new Error("Unable to determine test cycle. Set ZEPHYR_CYCLE_KEY or ZEPHYR_BRANCH");
+  throw new Error("Unable to determine test cycle. Set ZEPHYR_CYCLE_KEY, ZEPHYR_RELEASE_TAG or ZEPHYR_BRANCH");
+}
+
+/** Link to a test cycle in the Zephyr Scale app inside Jira. */
+export function buildCycleUrl(cycleKey: string): string {
+  return (
+    `${JIRA_BASE_URL}/projects/${PROJECT_KEY}` +
+    `?selectedItem=com.atlassian.plugins.atlassian-connect-plugin:com.kanoah.test-manager__main-project-page` +
+    `#!/v2/testCycle/${encodeURIComponent(cycleKey)}`
+  );
+}
+
+export interface ReportCounts {
+  passed: number;
+  failed: number;
+  errors: number;
+}
+
+/**
+ * Markdown for the workflow run summary: the cycle key and a link to it, so
+ * whoever cut the release can hand the cycle to QE without opening the logs.
+ */
+export function buildRunSummary(cycle: ResolvedCycle, counts: ReportCounts): string {
+  const { cycleKey, source, release } = cycle;
+  const lines = [
+    release ? `## Zephyr test cycle for ${release.tag}` : "## Zephyr test cycle",
+    "",
+    `**Cycle:** [${cycleKey}](${buildCycleUrl(cycleKey)})`,
+    "",
+  ];
+  if (release) {
+    lines.push(`- Name: ${release.cycleName}`, `- Folder: ${release.folderName}`);
+  }
+  lines.push(
+    `- Source: ${source}`,
+    `- Passed: ${counts.passed}, failed or skipped: ${counts.failed}, not reported (errors): ${counts.errors}`,
+  );
+  const ciUrl = getGitHubActionsUrl();
+  if (ciUrl) lines.push(`- Storybook test run: ${ciUrl}`);
+  if (release) lines.push("", `Pass **${cycleKey}** to QE for the ${release.tag} release.`);
+  return `${lines.join("\n")}\n`;
+}
+
+/** Appends the summary to the GitHub Actions run summary; a no-op outside Actions. */
+function writeRunSummary(cycle: ResolvedCycle, counts: ReportCounts): void {
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryFile) return;
+  try {
+    fs.appendFileSync(summaryFile, buildRunSummary(cycle, counts), "utf-8");
+  } catch (error) {
+    console.warn("[WARN] Could not write the run summary:", error instanceof Error ? error.message : String(error));
+  }
 }
 
 // ============================================================================
@@ -651,7 +822,8 @@ async function main(): Promise<void> {
   const client = await createZephyrClient();
 
   // Determine the test cycle to use
-  const { cycleKey, source } = await resolveCycleKey(client);
+  const cycle = await resolveCycleKey(client);
+  const { cycleKey, source } = cycle;
   console.log(`[INFO] Using test cycle: ${cycleKey} (${source})\n`);
 
   let passCount = 0,
@@ -674,6 +846,7 @@ async function main(): Promise<void> {
   console.log(`[INFO] Report complete!`);
   console.log(`  Test Cycle: ${cycleKey}`);
   console.log(`  Passed: ${passCount}, Failed: ${failCount}, Errors: ${errorCount}`);
+  writeRunSummary(cycle, { passed: passCount, failed: failCount, errors: errorCount });
   if (errorCount > 0) process.exit(1);
 }
 

@@ -311,6 +311,15 @@ import "@tetrascience-npm/tetrascience-react-ui/index.css";
 
 Requires React 18.2+ or 19+, Tailwind CSS 4+, and Tailwind's Vite plugin in the consumer app.
 
+An app that runs its own Tailwind 4 build imports the Tailwind source instead, after Tailwind, so
+the kit's tokens register as theme values and token utilities (`bg-muted/50`) generate from the
+app's own markup. Do not also import `index.css`, and drop any hand-written `@theme` bridge:
+
+```css
+@import "tailwindcss";
+@import "@tetrascience-npm/tetrascience-react-ui/index.tailwind.css";
+```
+
 ### Overriding Theme Tokens
 
 ```css

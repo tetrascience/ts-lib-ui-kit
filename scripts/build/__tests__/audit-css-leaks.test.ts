@@ -145,7 +145,7 @@ describe("buildScopedCss + auditDist", () => {
     return dir;
   };
 
-  it("writes a scoped entry that passes the audit when the source is fully layered", () => {
+  it("writes a scoped entry that passes the audit when the source is fully layered", async () => {
     const dist = makeDist(
       "@layer theme,base,components,utilities,ts-ui-kit;" +
         "@layer theme{:root,:host{--spacing:1px}}" +
@@ -159,17 +159,17 @@ describe("buildScopedCss + auditDist", () => {
     expect(scoped).toContain(
       `@layer ts-ui-kit{${S}{--a:1}.dark ${S},${S}.dark,${S} .dark{--a:2}${S} .histogram-title{font-size:32px}}`,
     );
-    expect(auditDist(dist).map((r) => [r.file, r.leaks.length, r.misorderedLayers.length])).toEqual([
+    expect((await auditDist(dist)).map((r) => [r.file, r.leaks.length, r.misorderedLayers.length])).toEqual([
       ["index.css", 0, 0],
       ["index.tailwind.css", 0, 0],
       ["index.scoped.css", 0, 0],
     ]);
   });
 
-  it("reports the unlayered rules of a regressed build, per file", () => {
+  it("reports the unlayered rules of a regressed build, per file", async () => {
     const dist = makeDist("@layer ts-ui-kit{:root{--a:1}}.divider{width:2px}");
     buildScopedCss(dist);
-    const results = auditDist(dist);
+    const results = await auditDist(dist);
 
     expect(results.find((r) => r.file === "index.css")?.leaks).toEqual([
       { selector: ".divider", layer: null, kind: "unscoped" },

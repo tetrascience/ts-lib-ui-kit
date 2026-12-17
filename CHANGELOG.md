@@ -1,3 +1,20 @@
+# [1.2.1](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.2.0...v1.2.1) (2026-12-17)
+
+1.2.0 was tagged but not published to npm, so this is the first release of the ts-lib-viz charts.
+Upgrading from 1.1.x, follow [MIGRATION.md](./MIGRATION.md#migrating-from-v11x-to-v120).
+
+### Upgrade notes
+
+- **A chart's `height` is the whole figure,** title and legend included, as it was in 1.1.x. The
+  1.2.0 betas read it as the plot's alone and drew the title and legend on top, so a titled chart ran
+  past its box. If you raised `height` on a 1.2.0 beta to make room for them, lower it again
+  ([#270](https://github.com/tetrascience/ts-lib-ui-kit/pull/270))
+
+### Bug Fixes
+
+- UXT-452 Keep charts with a stated height inside their box ([#270](https://github.com/tetrascience/ts-lib-ui-kit/pull/270)) ([6fce823](https://github.com/tetrascience/ts-lib-ui-kit/commit/6fce823376b554649a1729f64f8a964683b9e450))
+- UXT-453 Accept any ts-lib-viz 0.x from 0.1.6 as the optional peer ([#271](https://github.com/tetrascience/ts-lib-ui-kit/pull/271)) ([308bd0f](https://github.com/tetrascience/ts-lib-ui-kit/commit/308bd0f888ebc1f5fed1f57c43f00ee421269857))
+
 # [1.2.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.1.0...v1.2.0) (2026-12-15)
 
 ### Features

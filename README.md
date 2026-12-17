@@ -6,7 +6,7 @@ React component library for building TetraScience applications.
 
 ## Version
 
-v1.2.0
+v1.2.1
 
 This library provides:
 

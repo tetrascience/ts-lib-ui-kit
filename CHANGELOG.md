@@ -1,3 +1,10 @@
+# [1.2.1](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.2.0...v1.2.1) (2026-12-17)
+
+### Bug Fixes
+
+- UXT-452 Keep charts with a stated height inside their box ([#270](https://github.com/tetrascience/ts-lib-ui-kit/pull/270)) ([6fce823](https://github.com/tetrascience/ts-lib-ui-kit/commit/6fce823376b554649a1729f64f8a964683b9e450))
+- UXT-453 Accept any ts-lib-viz 0.x from 0.1.6 as the optional peer ([#271](https://github.com/tetrascience/ts-lib-ui-kit/pull/271)) ([308bd0f](https://github.com/tetrascience/ts-lib-ui-kit/commit/308bd0f888ebc1f5fed1f57c43f00ee421269857))
+
 # [1.2.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.1.0...v1.2.0) (2026-12-15)
 
 ### Features

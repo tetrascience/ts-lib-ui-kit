@@ -125,7 +125,7 @@ export function VizChart({ spec, data, palettes, width, height, keyField, onSele
   const drawnHeight = useRef<number | undefined>(undefined);
   const [extra, setExtra] = useState(0);
   const boxHeight = height ?? (fillsParent && measured.height > 0 ? measured.height : undefined);
-  const plotHeight = boxHeight === undefined ? undefined : Math.max(boxHeight - extra, 0);
+  const plotHeight = boxHeight === undefined ? undefined : Math.max(Math.round(boxHeight) - extra, 0);
 
   // Viz sizes the margins around the plot from an estimate of the tick labels, which leaves a gap
   // either side of what it draws. The gap is read off the drawing and handed to the stylesheet,

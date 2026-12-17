@@ -145,7 +145,7 @@ describe("React 18 compatibility audit", () => {
     it("flags DOM props without ref unless the component is a documented exception", () => {
       const { excepted, violations } = audit(`${header}
         export function Chip(props: React.HTMLAttributes<HTMLSpanElement>) { return <span {...props} /> }
-        export const Conversation = (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />
+        export const ResizablePanel = (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />
         export function NavItem({ onClick }: { onClick: () => void }) { return <button onClick={onClick} /> }
         function Tag(props: React.HTMLAttributes<HTMLSpanElement>) { return <span {...props} /> }
         // React 18 compatibility: forwards \`ref\` on React 18. Deprecated in a future release.
@@ -156,7 +156,7 @@ describe("React 18 compatibility audit", () => {
         ["Chip", "dom-props-without-ref"],
         ["Tag", "dom-props-without-ref"],
       ]);
-      expect(excepted).toEqual(["Conversation"]);
+      expect(excepted).toEqual(["ResizablePanel"]);
     });
 
     it("flags every value use of a wrapped plain component, in any identity form", () => {

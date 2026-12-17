@@ -10,7 +10,6 @@ import {
   ResizableGroupStub,
   ResizablePanelStub,
   ResizableSeparatorStub,
-  StickToBottomStub,
   StreamdownStub,
   createHighlighterCoreStub,
   installUiKitDomShims,
@@ -19,8 +18,6 @@ import {
   rdkitFactoryStub,
   rdkitModuleStub,
   streamdownPluginStub,
-  useStickToBottomContextStub,
-  useStickToBottomStub,
 } from "../jest-setup";
 
 import type { JestMockApi, MockPlotElement } from "../jest-setup";
@@ -85,7 +82,6 @@ describe("installUiKitJestMocks", () => {
       "plotly.js-dist",
       "@rdkit/rdkit",
       "streamdown",
-      "use-stick-to-bottom",
       "react-resizable-panels",
       "@streamdown/cjk",
       "@streamdown/math",
@@ -152,7 +148,6 @@ describe("installUiKitJestMocks", () => {
     const registrations = record(["plotly.js-dist", "streamdown"]);
     expect(registrations.get("plotly.js-dist")?.virtual).toBe(true);
     expect(registrations.get("streamdown")?.virtual).toBe(true);
-    expect(registrations.get("use-stick-to-bottom")?.virtual).toBe(false);
     expect(registrations.get("shiki/core")?.virtual).toBe(false);
   });
 
@@ -167,9 +162,6 @@ describe("installUiKitJestMocks", () => {
     expect(factoryOutput("@rdkit/rdkit")).toBe(rdkitFactoryStub);
 
     expect(factoryOutputObject("streamdown").Streamdown).toBe(StreamdownStub);
-    const stick = factoryOutputObject("use-stick-to-bottom");
-    expect(stick.StickToBottom).toBe(StickToBottomStub);
-    expect(stick.useStickToBottomContext).toBe(useStickToBottomContextStub);
     const panels = factoryOutputObject("react-resizable-panels");
     expect(panels.Group).toBe(ResizableGroupStub);
     expect(panels.PanelGroup).toBe(ResizableGroupStub);
@@ -460,29 +452,6 @@ describe("component stubs", () => {
     const el = container.querySelector('[data-slot="streamdown-mock"]');
     expect(el?.textContent).toBe("# Heading with **bold**");
     expect(el?.className).toBe("md");
-  });
-
-  it("StickToBottom renders root and content, and reports at-bottom", async () => {
-    const container = await render(
-      <StickToBottomStub className="conv" role="log">
-        <StickToBottomStub.Content className="content">hello</StickToBottomStub.Content>
-      </StickToBottomStub>,
-    );
-    expect(container.querySelector('[data-slot="stick-to-bottom-mock"]')?.getAttribute("role")).toBe("log");
-    expect(container.querySelector('[data-slot="stick-to-bottom-content-mock"]')?.textContent).toBe("hello");
-
-    const context = useStickToBottomContextStub();
-    expect(context.isAtBottom).toBe(true);
-    expect(() => {
-      context.scrollToBottom();
-      context.stopScroll();
-    }).not.toThrow();
-    const hook = useStickToBottomStub();
-    expect(hook.isAtBottom).toBe(true);
-    expect(() => {
-      hook.scrollRef(null);
-      hook.contentRef(null);
-    }).not.toThrow();
   });
 
   it("resizable panels render group, panels, and separator", async () => {

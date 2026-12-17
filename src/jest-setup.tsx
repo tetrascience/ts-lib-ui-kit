@@ -8,8 +8,8 @@
  *
  * The kit ships dual ESM + CJS output, so Jest's CommonJS runtime loads every
  * kit module directly. What Jest cannot load are the few third-party deps
- * that publish ESM-only (streamdown, use-stick-to-bottom,
- * react-resizable-panels, shiki/@shikijs) and the optional peers a consumer
+ * that publish ESM-only (streamdown, react-resizable-panels,
+ * shiki/@shikijs) and the optional peers a consumer
  * may not have installed (plotly.js-dist, @streamdown/math|mermaid). On
  * import this file registers lightweight functional stubs for exactly those
  * via `jest.mock(id, factory)` and installs the jsdom shims Radix-based
@@ -160,59 +160,16 @@ export function StreamdownStub({ children, className }: StreamdownStubProps) {
 export const streamdownPluginStub = (): Record<string, never> => ({});
 
 // ---------------------------------------------------------------------------
-// use-stick-to-bottom stub — used by `Conversation`. jsdom has no scrolling
-// to pin, so containers render plainly and report the view as at the bottom.
+// react-resizable-panels stub — used by `Resizable*`. jsdom has no layout,
+// so panels render as plain containers; drag/resize is not simulated.
 // ---------------------------------------------------------------------------
 
 interface ContainerStubProps {
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  role?: string;
   [prop: string]: unknown;
 }
-
-function StickToBottomRoot({ children, className, style, role }: ContainerStubProps) {
-  return (
-    <div data-slot="stick-to-bottom-mock" className={className} style={style} role={role}>
-      {children}
-    </div>
-  );
-}
-
-function StickToBottomContent({ children, className, style }: ContainerStubProps) {
-  return (
-    <div data-slot="stick-to-bottom-content-mock" className={className} style={style}>
-      {children}
-    </div>
-  );
-}
-
-export const StickToBottomStub = Object.assign(StickToBottomRoot, {
-  Content: StickToBottomContent,
-});
-
-const stickToBottomContext = {
-  isAtBottom: true,
-  scrollToBottom: (): void => {},
-  stopScroll: (): void => {},
-};
-
-export function useStickToBottomContextStub(): typeof stickToBottomContext {
-  return stickToBottomContext;
-}
-
-export function useStickToBottomStub(): typeof stickToBottomContext & {
-  scrollRef: (node: HTMLElement | null) => void;
-  contentRef: (node: HTMLElement | null) => void;
-} {
-  return { ...stickToBottomContext, scrollRef: () => {}, contentRef: () => {} };
-}
-
-// ---------------------------------------------------------------------------
-// react-resizable-panels stub — used by `Resizable*`. jsdom has no layout,
-// so panels render as plain containers; drag/resize is not simulated.
-// ---------------------------------------------------------------------------
 
 export function ResizableGroupStub({ children, className, style }: ContainerStubProps) {
   return (
@@ -317,11 +274,6 @@ export function installUiKitJestMocks(jestApi: JestMockApi): void {
   tryMock("streamdown", () => ({
     Streamdown: StreamdownStub,
     default: StreamdownStub,
-  }));
-  tryMock("use-stick-to-bottom", () => ({
-    StickToBottom: StickToBottomStub,
-    useStickToBottomContext: useStickToBottomContextStub,
-    useStickToBottom: useStickToBottomStub,
   }));
   tryMock("react-resizable-panels", () => ({
     Group: ResizableGroupStub,

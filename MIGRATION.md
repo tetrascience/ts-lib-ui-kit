@@ -1,11 +1,118 @@
 # Migration Guides
 
-- **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
+- **[v1.2.x → v1.3.0](#migrating-from-v12x-to-v130)** — next release. `DataTable` runs on TanStack
+  Table v9: column types and the `useDataTable().table` instance change.
+- [v1.1.x → v1.2.0](#migrating-from-v11x-to-v120) — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
   peer dependencies, per-component imports.
 - [Legacy: atom/molecule/organism → shadcn/Radix UI](#migration-guide-ts-lib-ui-kit-v2-shadcnradix-ui)
   — the older restructure, kept for apps still on the pre-shadcn architecture.
+
+---
+
+## Migrating from v1.2.x to v1.3.0
+
+> **Jira:** [UXT-472](https://tetrascience.atlassian.net/browse/UXT-472) (DataTable on TanStack
+> Table v9, keyboard sort, `aria-sort`, `getRowId`)
+
+`DataTable` moves from TanStack Table v8 to v9. A table that passes plain column objects and data
+renders, sorts, pages, filters and groups as before. The changes below are **breaking** for an app
+that does any of these:
+
+- types its columns with TanStack's `ColumnDef`,
+- reads the table instance from `useDataTable()`,
+- uses a TanStack feature the DataTable does not register,
+- styles or tests the sortable header's markup.
+
+### Upgrade checklist
+
+1. Replace `ColumnDef<Row>` from `@tanstack/react-table` with `DataTableColumnDef<Row>` from the kit.
+2. Replace `table.getState()` with `table.state`.
+3. Rename `sortingFn` to `sortFn` in column definitions.
+4. Check each TanStack API you call on a row, column, cell or the table against
+   [the registered features](#only-the-registered-tanstack-features-are-available).
+5. Update CSS and tests that target the sortable header's `<div>`.
+
+### Column and table types
+
+TanStack Table v9 puts the table's feature set first in every type, so `ColumnDef<Row>` no longer
+compiles. The kit exports the types bound to the DataTable's feature set:
+
+```tsx
+// Before
+import type { ColumnDef } from "@tanstack/react-table";
+const columns: ColumnDef<Row>[] = [{ accessorKey: "name", header: "Name" }];
+
+// After
+import type { DataTableColumnDef } from "@tetrascience-npm/tetrascience-react-ui";
+const columns: DataTableColumnDef<Row>[] = [{ accessorKey: "name", header: "Name" }];
+```
+
+| v1.2.x                                             | v1.3.0                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ColumnDef<Row>`, `ColumnDef<Row, unknown>`        | `DataTableColumnDef<Row>`                                                 |
+| `Table<Row>` for `useDataTable().table`            | `DataTableInstance<Row>`                                                  |
+| `Row<Row>`, `Column<Row>`, `Cell<Row, V>`, …       | Add `DataTableFeatures` first: `Row<DataTableFeatures, Row>`              |
+| `interface ColumnMeta<TData, TValue>` augmentation | `interface ColumnMeta<TFeatures extends TableFeatures, TData, TValue>`    |
+| Row type of `unknown` or a primitive               | An object or an array. `DataTable` and `useDataTable` now require it      |
+| `VisibilityState`                                  | `ColumnVisibilityState`. The `columnVisibility` prop's shape is unchanged |
+
+### `useDataTable().table` is a v9 table
+
+| v1.2.x                                       | v1.3.0                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `table.getState()`                           | `table.state`                                                                                          |
+| `table.getState().pagination`                | `table.state.pagination`                                                                               |
+| `table.getFilteredRowModel()`                | `table.getPrePaginatedRowModel()`. The DataTable filters `data` itself, so the two always matched      |
+| `const { getValue } = row`                   | `row.getValue("name")`. Row, cell, column and header methods can no longer be destructured             |
+| `rows.map(row.getVisibleCells)`              | `rows.map((row) => row.getVisibleCells())`                                                             |
+| `table.getIsSomeRowsSelected()` for "partly" | `table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected()`. It is now true when all are selected |
+| `sortingFn`, `column.getSortingFn()`         | `sortFn`, `column.getSortFn()`                                                                         |
+
+### Only the registered TanStack features are available
+
+v8 bundled every feature. v9 exposes an API only when its feature is registered, and the DataTable
+registers the ones it uses: **column order, size and visibility, and row pagination, selection and
+sorting**, with every built-in sort function. An API from any other feature is now `undefined` at
+run time and a type error at build time. That covers column pinning, column resizing, row
+expanding, row pinning, faceting, and TanStack's own column filtering, global filtering and
+grouping, for example `column.pin()`, `row.getIsExpanded()` and `column.setFilterValue()`.
+
+The DataTable's own `enableFiltering` and `enableGrouping` do not use those TanStack features and
+are unaffected. If your app needs one of the others, tell the UX Tools team.
+
+### Sortable headers are buttons
+
+A sortable column header is now a native `<button data-slot="data-table-sort">` inside the `<th>`.
+It was a `<div>` that only a mouse could use.
+
+- A keyboard user can Tab to a header and press Enter or Space to sort. Each sortable column adds
+  one tab stop.
+- The `<th>` carries `aria-sort`: `ascending` or `descending` on the sorted column, `none` on the
+  other sortable columns, and no attribute on a column that cannot sort.
+- Update a test or style that selects the old `div.cursor-pointer`. Select the button by role
+  (`getByRole("button", { name: "Name" })`) or by `[data-slot="data-table-sort"]`.
+
+### New: `getRowId`
+
+`DataTable` accepts `getRowId`. Without it a row's id is its index, so row selection stays on a
+position. With it, selection follows the record when `data` is re-sorted, filtered or refetched:
+
+```tsx
+<DataTable columns={columns} data={data} getRowId={(row) => row.id} />
+```
+
+### Packaging
+
+- TanStack Table v9 is published as ES modules only, which Jest's CommonJS runtime cannot load. The
+  kit therefore compiles it into its own `dist/vendor/` and no longer imports
+  `@tanstack/react-table` at run time. Jest needs no new configuration.
+- `@tanstack/react-table` stays a dependency of the kit, now at `^9.3.6`, because the kit's types
+  import it. `@tanstack/react-store` and `@tanstack/store` are new dependencies.
+- An app that imports `@tanstack/react-table` itself resolves its own copy. Keep it on v9 if you
+  pass its types to the kit. Under Jest that import needs your own transform for the package, as
+  any ES-module-only dependency does.
 
 ---
 

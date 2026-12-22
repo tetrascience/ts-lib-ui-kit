@@ -14,9 +14,8 @@ import { DataTableFilter } from "./data-table-filter";
 import { DataTableGroup } from "./data-table-group";
 import { DataTablePagination } from "./data-table-pagination";
 
-import type { FilterCondition } from "./data-table";
+import type { DataTableColumnDef, FilterCondition } from "./data-table";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ColumnDef } from "@tanstack/react-table";
 
 // ---------------------------------------------------------------------------
 // Dataset definitions
@@ -34,7 +33,7 @@ const workspaceData: Row[] = [
   { id: "5", name: "Data lake ETL", owner: "Data Ops", status: "Archived", runs: 0, createdAt: "2025-08-10" },
 ];
 
-const workspaceColumns: ColumnDef<Row>[] = [
+const workspaceColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "name", header: "Name" },
   { accessorKey: "owner", header: "Owner" },
   { accessorKey: "status", header: "Status" },
@@ -46,7 +45,7 @@ const workspaceColumns: ColumnDef<Row>[] = [
   { accessorKey: "createdAt", header: "Created At" },
 ];
 
-const compoundColumns: ColumnDef<Row>[] = [
+const compoundColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "id", header: "ID" },
   { accessorKey: "name", header: "Name" },
   { accessorKey: "formula", header: "Formula" },
@@ -65,7 +64,7 @@ const compoundColumns: ColumnDef<Row>[] = [
   { accessorKey: "detail", header: "Detail" },
 ];
 
-const moleculeColumns: ColumnDef<Row>[] = [
+const moleculeColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "id", header: "ID" },
   {
     accessorKey: "simA",
@@ -109,7 +108,7 @@ const moleculeColumns: ColumnDef<Row>[] = [
   { accessorKey: "rotatableBonds", header: "Rotatable Bonds" },
 ];
 
-const userColumns: ColumnDef<Row>[] = [
+const userColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "id", header: "ID" },
   { accessorKey: "name", header: "Name" },
   { accessorKey: "email", header: "Email" },
@@ -118,7 +117,7 @@ const userColumns: ColumnDef<Row>[] = [
   { accessorKey: "department", header: "Department" },
 ];
 
-const datasetConfigs: Record<DatasetKey, { data: Row[]; columns: ColumnDef<Row>[] }> = {
+const datasetConfigs: Record<DatasetKey, { data: Row[]; columns: DataTableColumnDef<Row>[] }> = {
   Workspaces: { data: workspaceData, columns: workspaceColumns },
   Compounds: { data: compoundsData, columns: compoundColumns },
   Molecules: { data: moleculesData, columns: moleculeColumns },
@@ -193,19 +192,57 @@ export const Sorting: Story = {
   },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+    const header = (index: number) => canvas.getAllByRole("columnheader")[index];
+    const sortButton = (index: number) => within(header(index)).getByRole("button");
+    const firstCells = () =>
+      canvas
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0].textContent ?? "");
+    const ascending = (values: string[]) =>
+      [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+
+    await step("Every sortable header starts with aria-sort none", async () => {
+      for (const columnHeader of canvas.getAllByRole("columnheader")) {
+        expect(columnHeader).toHaveAttribute("aria-sort", "none");
+      }
+    });
 
     await step("Clicking a header sorts ascending", async () => {
-      const headers = canvas.getAllByRole("columnheader");
-      await userEvent.click(headers[0]);
-      // Ascending sort icon should be visible
-      const sortIcon = headers[0].querySelector("[data-lucide='arrow-up']") ?? headers[0].querySelector("svg");
-      expect(sortIcon).not.toBeNull();
+      await userEvent.click(sortButton(0));
+      expect(header(0)).toHaveAttribute("aria-sort", "ascending");
+      expect(header(1)).toHaveAttribute("aria-sort", "none");
+      expect(firstCells()).toEqual(ascending(firstCells()));
     });
 
     await step("Clicking the same header again sorts descending", async () => {
-      const headers = canvas.getAllByRole("columnheader");
-      await userEvent.click(headers[0]);
-      expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
+      await userEvent.click(sortButton(0));
+      expect(header(0)).toHaveAttribute("aria-sort", "descending");
+      expect(firstCells()).toEqual(ascending(firstCells()).reverse());
+    });
+
+    await step("Clicking a third time clears the sort", async () => {
+      await userEvent.click(sortButton(0));
+      expect(header(0)).toHaveAttribute("aria-sort", "none");
+    });
+
+    await step("Enter on a focused header sorts the column", async () => {
+      sortButton(0).focus();
+      expect(sortButton(0)).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      expect(header(0)).toHaveAttribute("aria-sort", "ascending");
+      expect(firstCells()).toEqual(ascending(firstCells()));
+    });
+
+    await step("Space on a focused header sorts the column again", async () => {
+      await userEvent.keyboard(" ");
+      expect(header(0)).toHaveAttribute("aria-sort", "descending");
+      expect(firstCells()).toEqual(ascending(firstCells()).reverse());
+    });
+
+    await step("Tab moves focus to the next sortable header", async () => {
+      await userEvent.tab();
+      expect(sortButton(1)).toHaveFocus();
     });
   },
   parameters: {
@@ -224,7 +261,7 @@ const statusVariant: Record<string, "default" | "outline" | "secondary"> = {
   Inactive: "secondary",
 };
 
-const customCellColumns: ColumnDef<Row>[] = [
+const customCellColumns: DataTableColumnDef<Row>[] = [
   {
     accessorKey: "status",
     header: "Status",
@@ -397,7 +434,7 @@ export const LastVisibleColumn: Story = {
 // ---------------------------------------------------------------------------
 
 // Columns using meta.label (for getLabel fallback coverage) and a non-string header
-const metaLabelColumns: ColumnDef<Row>[] = [
+const metaLabelColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "name", meta: { label: "Meta Name" }, header: () => "Name" },
   { accessorKey: "owner", header: "Owner" },
   { accessorKey: "status", header: "Status" },
@@ -662,7 +699,7 @@ export const WithCustomChildren: Story = {
 // ---------------------------------------------------------------------------
 
 // Columns with non-string headers (function) — no columnLabels override
-const reorderSortColumns: ColumnDef<Row>[] = [
+const reorderSortColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "name", header: () => "Name" },
   { accessorKey: "owner", header: () => "Owner" },
   { accessorKey: "status", header: () => "Status" },
@@ -674,7 +711,7 @@ export const ReorderWithSorting: Story = {
     const canvas = within(canvasElement);
 
     await step("Click header text to sort ascending in reorderable table", async () => {
-      // Click the text inside the sort div (not the <th> itself, which has dnd listeners)
+      // Click the text inside the sort button (not the <th> itself, which has dnd listeners)
       const nameText = canvas.getByText("Name");
       await userEvent.click(nameText);
       expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
@@ -692,14 +729,12 @@ export const ReorderWithSorting: Story = {
       expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
     });
 
-    await step("Keyboard Enter on sort div triggers sort handler", async () => {
-      const headers = canvas.getAllByRole("columnheader");
-      // The sort div has cursor-pointer and an onKeyDown handler
-      const sortDiv = headers[1].querySelector("[class*='cursor-pointer']") as HTMLElement;
-      expect(sortDiv).not.toBeNull();
-      // Dispatch a KeyboardEvent directly since the div has no tabIndex
-      sortDiv.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
+    await step("Keyboard Enter on a focused header sorts in a reorderable table", async () => {
+      const ownerHeader = canvas.getAllByRole("columnheader")[1];
+      const sortButton = within(ownerHeader).getByRole("button", { name: "Owner" });
+      sortButton.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(canvas.getAllByRole("columnheader")[1]).toHaveAttribute("aria-sort", "ascending");
     });
 
     await step("Drag column with non-string header shows col.id in overlay", async () => {
@@ -736,7 +771,7 @@ function RenameButton() {
 }
 
 // Columns with a non-string header (function) to cover the DragOverlay col.id fallback
-const nonStringHeaderColumns: ColumnDef<Row>[] = [
+const nonStringHeaderColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "name", header: () => "Name" },
   { accessorKey: "owner", header: "Owner" },
   { accessorKey: "status", header: "Status" },
@@ -1012,7 +1047,7 @@ const longContentData: Row[] = [
   },
 ];
 
-const sizedColumns: ColumnDef<Row>[] = [
+const sizedColumns: DataTableColumnDef<Row>[] = [
   { accessorKey: "id", header: "ID", size: 100 },
   { accessorKey: "name", header: "Name", size: 180 },
   { accessorKey: "path", header: "File Path", size: 260 },

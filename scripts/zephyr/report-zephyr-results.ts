@@ -17,15 +17,16 @@
  * Cycle Selection (in priority order):
  *   ZEPHYR_CYCLE_KEY - Use this existing cycle key (for main branch or workflow_dispatch)
  *   ZEPHYR_RELEASE_TAG - Release tag (`vX.Y.Z`): find-or-create the cycle
- *     `React UI Lib vX.Y.Z - Storybook Tests` inside the test-cycle folder
- *     `React UI Lib vX.Y.Z` (also found or created). Looked up in Zephyr by name on
+ *     `React UI Lib vX.Y.Z GA` inside its major's test-cycle folder,
+ *     `React UI Lib vX.0.0` (also found or created). Looked up in Zephyr by name on
  *     every run, never read from the cache file.
  *   ZEPHYR_BRANCH + ZEPHYR_CYCLE_CACHE_FILE - Find-or-create cycle for feature branches
  *
  * Output:
  *   GITHUB_STEP_SUMMARY - When set (GitHub Actions), the cycle key, a link to it and
  *     the result counts are appended to the run summary.
- *   JIRA_BASE_URL - Jira site the cycle link points at (default: TetraScience's)
+ *   JIRA_BASE_URL, ZEPHYR_APP_PATH, JIRA_PROJECT_ID - Where the cycle link points
+ *     (default: the Zephyr app in TetraScience's SW project)
  */
 
 import fs from "fs";
@@ -452,20 +453,26 @@ export function parseReleaseTag(ref: string | undefined): string | null {
   return /^v\d+\.\d+\.\d+$/.test(tag) ? tag : null;
 }
 
-/** Test-cycle folder a release's cycle is filed under — one per release, as QE names them. */
+/**
+ * Test-cycle folder a release's cycle is filed under. QE keeps one folder per major,
+ * named for the major's first release, and files every minor and patch inside it:
+ * v1.3.0 and v1.2.1 both go in `React UI Lib v1.0.0`.
+ */
 export function releaseFolderName(tag: string): string {
-  return `React UI Lib ${tag}`;
+  const major = tag.replace(/^v/, "").split(".")[0];
+  return `React UI Lib v${major}.0.0`;
 }
 
-/** Name of the cycle holding a release's Storybook results. */
+/** Name of the cycle holding a release's Storybook results, as QE names its release cycles. */
 export function releaseCycleName(tag: string): string {
-  return `${releaseFolderName(tag)} - Storybook Tests`;
+  return `React UI Lib ${tag} GA`;
 }
 
 /**
- * Finds the TEST_CYCLE folder for a release, creating it at the root when missing.
- * A folder of that name is reused wherever it sits (root preferred), so a folder
- * QE has moved under a parent is not duplicated at the root.
+ * Finds the TEST_CYCLE folder for a release's major, creating it at the root when
+ * missing (the first release of a new major). A folder of that name is reused
+ * wherever it sits (root preferred), so a folder QE has moved under a parent is not
+ * duplicated at the root.
  */
 export async function findOrCreateReleaseFolder(client: ZephyrCycleApi, tag: string): Promise<number> {
   const name = releaseFolderName(tag);
@@ -488,7 +495,8 @@ export async function findCycleInFolder(
   folderId: number,
   name: string,
 ): Promise<string | null> {
-  for (let startAt = 0; ; startAt += CYCLE_PAGE_SIZE) {
+  let startAt = 0;
+  for (;;) {
     const page = await client.request<{ values?: Array<{ key: string; name: string }>; isLast?: boolean }>(
       "GET",
       `/testcycles?projectKey=${PROJECT_KEY}&folderId=${folderId}&startAt=${startAt}&maxResults=${CYCLE_PAGE_SIZE}`,
@@ -497,14 +505,17 @@ export async function findCycleInFolder(
     const match = values.find((cycle) => cycle.name === name);
     if (match) return match.key;
     if (page.isLast !== false || values.length === 0) return null;
+    // By what came back, not by what was asked for: the API may return a short page that is not the last.
+    startAt += values.length;
   }
 }
 
 /**
- * Resolves the cycle for a release tag: the cycle `React UI Lib vX.Y.Z - Storybook
- * Tests` inside the folder `React UI Lib vX.Y.Z`. Both are looked up in Zephyr by
- * name and created only when missing, so a re-run for the same tag reuses them and
- * a run for another tag can never pick them up (no cache file is involved).
+ * Resolves the cycle for a release tag: the cycle `React UI Lib vX.Y.Z GA` inside
+ * its major's folder, `React UI Lib vX.0.0`. Both are looked up in Zephyr by name
+ * and created only when missing, so a re-run for the same tag reuses them, and a
+ * run for another tag shares the folder but never the cycle (no cache file is
+ * involved). A cycle QE already created under that name in the folder is reused.
  */
 export async function resolveReleaseCycle(client: ZephyrCycleApi, tag: string): Promise<ResolvedCycle> {
   const folderName = releaseFolderName(tag);
@@ -538,7 +549,7 @@ export async function resolveCycleKey(client: ZephyrCycleApi): Promise<ResolvedC
     return { cycleKey, source: "explicit (ZEPHYR_CYCLE_KEY)" };
   }
 
-  // Priority 2: Release tag - a named cycle inside that release's folder
+  // Priority 2: Release tag - a named cycle inside that release's major folder
   if (releaseTag) {
     const tag = parseReleaseTag(releaseTag);
     if (!tag) throw new Error(`ZEPHYR_RELEASE_TAG is not a release tag (expected vX.Y.Z): ${releaseTag}`);
@@ -569,12 +580,20 @@ export async function resolveCycleKey(client: ZephyrCycleApi): Promise<ResolvedC
   throw new Error("Unable to determine test cycle. Set ZEPHYR_CYCLE_KEY, ZEPHYR_RELEASE_TAG or ZEPHYR_BRANCH");
 }
 
+/**
+ * Where the Zephyr Scale app sits inside a Jira project, and the numeric id of the
+ * `SW` project it opens. Both are fixed for TetraScience's site and are what the
+ * app's own "copy link" produces; override them for another site or project.
+ */
+const ZEPHYR_APP_PATH =
+  process.env.ZEPHYR_APP_PATH || "apps/3feb7ced-1450-4676-aded-099c99bf534b/2baaeb69-15ac-4955-8eb6-e346aa1567aa";
+const JIRA_PROJECT_ID = process.env.JIRA_PROJECT_ID || "11795";
+
 /** Link to a test cycle in the Zephyr Scale app inside Jira. */
 export function buildCycleUrl(cycleKey: string): string {
   return (
-    `${JIRA_BASE_URL}/projects/${PROJECT_KEY}` +
-    `?selectedItem=com.atlassian.plugins.atlassian-connect-plugin:com.kanoah.test-manager__main-project-page` +
-    `#!/v2/testCycle/${encodeURIComponent(cycleKey)}`
+    `${JIRA_BASE_URL}/jira/software/projects/${PROJECT_KEY}/${ZEPHYR_APP_PATH}` +
+    `#/v2/testCycle/${encodeURIComponent(cycleKey)}?projectId=${JIRA_PROJECT_ID}`
   );
 }
 

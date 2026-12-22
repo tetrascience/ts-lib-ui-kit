@@ -3,7 +3,7 @@ name: Report Test Results to Zephyr
 # This workflow reports Storybook test results to Zephyr Scale.
 # - Automatic (workflow_run): Uses persistent cycle for main, or find-or-create for feature branches
 # - Release tag (workflow_run of a `vX.Y.Z` tag run): find-or-create the cycle
-#   "React UI Lib vX.Y.Z - Storybook Tests" in the test-cycle folder "React UI Lib vX.Y.Z",
+#   "React UI Lib vX.Y.Z GA" in its major's test-cycle folder "React UI Lib vX.0.0",
 #   and show its key in the run summary for the QE handoff
 # - Manual (workflow_dispatch): Reports to an existing test cycle you specify
 
@@ -32,10 +32,12 @@ permissions:
 
 jobs:
   report:
-    # One report at a time per branch/tag, so two runs for the same release can't
-    # both miss the cycle (or its folder) and create it twice.
+    # One report at a time per release tag, so two runs for the same release can't
+    # both miss the cycle (or its folder) and create it twice. A concurrency group
+    # keeps only one pending job, so every other ref gets a group of its own (the
+    # run id) and none of its reports is ever dropped from the queue.
     concurrency:
-      group: zephyr-report-${{ github.event.workflow_run.head_branch || inputs.test_cycle }}
+      group: zephyr-report-${{ startsWith(github.event.workflow_run.head_branch, 'v') && github.event.workflow_run.head_branch || github.run_id }}
       cancel-in-progress: false
     # Run on workflow_run (when Storybook Tests completes) or workflow_dispatch (manual).
     # For the workflow_run path, require the triggering run to originate from THIS
@@ -93,8 +95,11 @@ jobs:
       # A Storybook Tests run on a release tag (tag push, or a manual dispatch with
       # ref=vX.Y.Z) reports `head_branch` as the tag name. A branch can carry the
       # same name, so the run counts as a release only when the tag exists in this
-      # repository and points at the commit that was tested. The ref name is read
-      # from the environment, never interpolated into the script.
+      # repository and points at the commit that was tested. The reporter is the one
+      # checked out from that commit, so a tag cut before it understood
+      # ZEPHYR_RELEASE_TAG is not a release run either: it keeps the per-branch
+      # cycle and its cache. The ref name is read from the environment, never
+      # interpolated into the script.
       - name: Detect release tag
         id: release
         if: github.event_name == 'workflow_run'
@@ -102,7 +107,7 @@ jobs:
           HEAD_REF: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && grep -q ZEPHYR_RELEASE_TAG scripts/zephyr/report-zephyr-results.ts; then
             # Lists the tag and, for an annotated tag, the commit it peels to (last).
             tag_sha=$(git ls-remote origin "refs/tags/$HEAD_REF" "refs/tags/$HEAD_REF^{}" | tail -n 1 | cut -f 1)
             if [[ -n "$tag_sha" && "$tag_sha" == "$HEAD_SHA" ]]; then
@@ -123,7 +128,7 @@ jobs:
 
       # Report test results to Zephyr Scale
       # - main branch or workflow_dispatch: Uses provided/hardcoded cycle key
-      # - release tags: Find-or-create the release cycle inside the version's test-cycle folder
+      # - release tags: Find-or-create the release cycle inside its major's test-cycle folder
       # - feature branches: Find-or-create cycle, cached per branch
       # The script writes the cycle key and a link to it to the run summary.
       - name: Report results to Zephyr

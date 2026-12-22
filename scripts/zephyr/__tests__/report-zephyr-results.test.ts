@@ -454,9 +454,17 @@ describe("report-zephyr-results", () => {
   });
 
   describe("release names", () => {
-    it("should name the folder and cycle after the version", () => {
-      expect(releaseFolderName("v1.3.0")).toBe("React UI Lib v1.3.0");
-      expect(releaseCycleName("v1.3.0")).toBe("React UI Lib v1.3.0 - Storybook Tests");
+    it("should name the cycle after the version", () => {
+      expect(releaseCycleName("v1.3.0")).toBe("React UI Lib v1.3.0 GA");
+      expect(releaseCycleName("v1.2.1")).toBe("React UI Lib v1.2.1 GA");
+    });
+
+    it("should file every minor and patch under its major's folder", () => {
+      expect(releaseFolderName("v1.0.0")).toBe("React UI Lib v1.0.0");
+      expect(releaseFolderName("v1.3.0")).toBe("React UI Lib v1.0.0");
+      expect(releaseFolderName("v1.2.1")).toBe("React UI Lib v1.0.0");
+      expect(releaseFolderName("v2.4.7")).toBe("React UI Lib v2.0.0");
+      expect(releaseFolderName("v10.0.3")).toBe("React UI Lib v10.0.0");
     });
   });
 
@@ -465,26 +473,26 @@ describe("report-zephyr-results", () => {
       vi.spyOn(console, "log").mockImplementation(() => {});
     });
 
-    it("should create the folder and the cycle inside it on the first run", async () => {
+    it("should create the major's folder and the cycle inside it for the first release of a major", async () => {
       const zephyr = fakeZephyr({ folders: [{ id: 7, name: "React UI Lib v1.0.0", parentId: null }] });
 
-      const result = await resolveReleaseCycle(zephyr.client, "v1.3.0");
+      const result = await resolveReleaseCycle(zephyr.client, "v2.1.0");
 
       expect(zephyr.listFolders).toHaveBeenCalledWith("SW", "TEST_CYCLE");
-      expect(zephyr.createFolder).toHaveBeenCalledWith("SW", "React UI Lib v1.3.0", "TEST_CYCLE", null);
-      const folderId = zephyr.folders.find((f) => f.name === "React UI Lib v1.3.0")?.id;
+      expect(zephyr.createFolder).toHaveBeenCalledWith("SW", "React UI Lib v2.0.0", "TEST_CYCLE", null);
+      const folderId = zephyr.folders.find((f) => f.name === "React UI Lib v2.0.0")?.id;
       expect(zephyr.request).toHaveBeenCalledWith("POST", "/testcycles", {
         projectKey: "SW",
-        name: "React UI Lib v1.3.0 - Storybook Tests",
+        name: "React UI Lib v2.1.0 GA",
         folderId,
       });
       expect(result).toEqual({
         cycleKey: "SW-R100",
         source: expect.stringContaining("newly created"),
         release: {
-          tag: "v1.3.0",
-          cycleName: "React UI Lib v1.3.0 - Storybook Tests",
-          folderName: "React UI Lib v1.3.0",
+          tag: "v2.1.0",
+          cycleName: "React UI Lib v2.1.0 GA",
+          folderName: "React UI Lib v2.0.0",
         },
       });
     });
@@ -501,45 +509,60 @@ describe("report-zephyr-results", () => {
       expect(zephyr.cycles).toHaveLength(1);
     });
 
-    it("should use an existing folder and only create the cycle", async () => {
-      const zephyr = fakeZephyr({ folders: [{ id: 42, name: "React UI Lib v1.3.0", parentId: null }] });
+    it("should file a minor in its major's existing folder and only create the cycle", async () => {
+      const zephyr = fakeZephyr({ folders: [{ id: 42, name: "React UI Lib v1.0.0", parentId: null }] });
 
       await resolveReleaseCycle(zephyr.client, "v1.3.0");
 
       expect(zephyr.createFolder).not.toHaveBeenCalled();
-      expect(zephyr.cycles).toEqual([{ key: "SW-R100", name: "React UI Lib v1.3.0 - Storybook Tests", folderId: 42 }]);
+      expect(zephyr.cycles).toEqual([{ key: "SW-R100", name: "React UI Lib v1.3.0 GA", folderId: 42 }]);
+    });
+
+    it("should reuse a cycle QE already created under that name in the folder", async () => {
+      const zephyr = fakeZephyr({
+        folders: [{ id: 42, name: "React UI Lib v1.0.0", parentId: null }],
+        cycles: [{ key: "SW-R1283", name: "React UI Lib v1.2.1 GA", folderId: 42 }],
+      });
+
+      const result = await resolveReleaseCycle(zephyr.client, "v1.2.1");
+
+      expect(result.cycleKey).toBe("SW-R1283");
+      expect(zephyr.cycles).toHaveLength(1);
     });
 
     it("should reuse a folder that was moved under a parent, preferring a root one", async () => {
-      const nested = fakeZephyr({ folders: [{ id: 9, name: "React UI Lib v1.3.0", parentId: 3 }] });
+      const nested = fakeZephyr({ folders: [{ id: 9, name: "React UI Lib v1.0.0", parentId: 3 }] });
       await resolveReleaseCycle(nested.client, "v1.3.0");
       expect(nested.createFolder).not.toHaveBeenCalled();
       expect(nested.cycles[0].folderId).toBe(9);
 
       const both = fakeZephyr({
         folders: [
-          { id: 9, name: "React UI Lib v1.3.0", parentId: 3 },
-          { id: 10, name: "React UI Lib v1.3.0", parentId: null },
+          { id: 9, name: "React UI Lib v1.0.0", parentId: 3 },
+          { id: 10, name: "React UI Lib v1.0.0", parentId: null },
         ],
       });
       await resolveReleaseCycle(both.client, "v1.3.0");
       expect(both.cycles[0].folderId).toBe(10);
     });
 
-    it("should give each tag its own folder and cycle", async () => {
+    it("should give each tag its own cycle, sharing a folder within a major", async () => {
       const zephyr = fakeZephyr();
 
       const a = await resolveReleaseCycle(zephyr.client, "v1.3.0");
       const b = await resolveReleaseCycle(zephyr.client, "v1.3.1");
+      const c = await resolveReleaseCycle(zephyr.client, "v2.0.0");
 
-      expect(b.cycleKey).not.toBe(a.cycleKey);
-      expect(zephyr.folders.map((f) => f.name)).toEqual(["React UI Lib v1.3.0", "React UI Lib v1.3.1"]);
+      expect(new Set([a.cycleKey, b.cycleKey, c.cycleKey]).size).toBe(3);
+      expect(zephyr.folders.map((f) => f.name)).toEqual(["React UI Lib v1.0.0", "React UI Lib v2.0.0"]);
+      const [v1, v2] = zephyr.folders.map((f) => f.id);
+      expect(zephyr.cycles.map((cycle) => cycle.folderId)).toEqual([v1, v1, v2]);
     });
 
     it("should not reuse a same-named cycle that sits outside the release folder", async () => {
       const zephyr = fakeZephyr({
-        folders: [{ id: 42, name: "React UI Lib v1.3.0", parentId: null }],
-        cycles: [{ key: "SW-R1", name: "React UI Lib v1.3.0 - Storybook Tests" }],
+        folders: [{ id: 42, name: "React UI Lib v1.0.0", parentId: null }],
+        cycles: [{ key: "SW-R1", name: "React UI Lib v1.3.0 GA" }],
       });
 
       const result = await resolveReleaseCycle(zephyr.client, "v1.3.0");
@@ -549,6 +572,18 @@ describe("report-zephyr-results", () => {
   });
 
   describe("findCycleInFolder", () => {
+    it("should advance by what a page returned when the API sends a short page that is not the last", async () => {
+      const all = Array.from({ length: 5 }, (_, i) => ({ key: `SW-R${i}`, name: i === 4 ? "Wanted" : `Other ${i}` }));
+      const request = vi.fn(async (_method: string, path: string) => {
+        const startAt = Number(new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("startAt"));
+        return { values: all.slice(startAt, startAt + 2), isLast: startAt + 2 >= all.length };
+      });
+      const client = { request } as unknown as ZephyrCycleApi;
+
+      await expect(findCycleInFolder(client, 42, "Wanted")).resolves.toBe("SW-R4");
+      expect(request).toHaveBeenCalledTimes(3);
+    });
+
     it("should page through the folder until the cycle is found", async () => {
       const cycles = Array.from({ length: 150 }, (_, i) => ({ key: `SW-R${i}`, name: `Other ${i}`, folderId: 42 }));
       cycles[149].name = "Wanted";
@@ -650,7 +685,7 @@ describe("report-zephyr-results", () => {
 
     it("should link to the cycle in Zephyr", () => {
       expect(buildCycleUrl("SW-R123")).toBe(
-        "https://tetrascience.atlassian.net/projects/SW?selectedItem=com.atlassian.plugins.atlassian-connect-plugin:com.kanoah.test-manager__main-project-page#!/v2/testCycle/SW-R123",
+        "https://tetrascience.atlassian.net/jira/software/projects/SW/apps/3feb7ced-1450-4676-aded-099c99bf534b/2baaeb69-15ac-4955-8eb6-e346aa1567aa#/v2/testCycle/SW-R123?projectId=11795",
       );
     });
 
@@ -663,8 +698,8 @@ describe("report-zephyr-results", () => {
           source: "newly created release cycle",
           release: {
             tag: "v1.3.0",
-            cycleName: "React UI Lib v1.3.0 - Storybook Tests",
-            folderName: "React UI Lib v1.3.0",
+            cycleName: "React UI Lib v1.3.0 GA",
+            folderName: "React UI Lib v1.0.0",
           },
         },
         { passed: 10, failed: 2, errors: 1 },
@@ -672,7 +707,8 @@ describe("report-zephyr-results", () => {
 
       expect(summary).toContain("## Zephyr test cycle for v1.3.0");
       expect(summary).toContain(`[SW-R123](${buildCycleUrl("SW-R123")})`);
-      expect(summary).toContain("- Folder: React UI Lib v1.3.0");
+      expect(summary).toContain("- Name: React UI Lib v1.3.0 GA");
+      expect(summary).toContain("- Folder: React UI Lib v1.0.0");
       expect(summary).toContain("Passed: 10, failed or skipped: 2, not reported (errors): 1");
       expect(summary).toContain("https://github.com/o/r/actions/runs/1");
       expect(summary).toContain("Pass **SW-R123** to QE for the v1.3.0 release.");

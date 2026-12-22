@@ -387,14 +387,16 @@ create git tags by hand.**
 5. **Hand the Zephyr test cycle to QE.** The tag also starts `Storybook Tests`
    (`storybook-tests.yml`) against the tagged commit; nothing needs dispatching. When it finishes,
    `Report Test Results to Zephyr` (`zephyr-report-results.yml`) files the results in the test cycle
-   `React UI Lib vX.Y.Z - Storybook Tests`, inside the test-cycle folder `React UI Lib vX.Y.Z`. It
-   creates the folder and the cycle if they don't exist. Open that run in the Actions tab (it is named
+   `React UI Lib vX.Y.Z GA`, inside its major's test-cycle folder (`React UI Lib v1.0.0` for every
+   1.x release). It creates the cycle if it doesn't exist, and the folder on the first release of a
+   new major. Open that run in the Actions tab (it is named
    `Zephyr report · vX.Y.Z`): its summary shows the cycle key (`SW-R…`) and a link to the cycle. Pass
    that key to QE.
 
    Re-running either workflow for the same tag adds executions to the same cycle; it does not create a
    second cycle or folder. To redo the run by hand, dispatch `Storybook Tests` with the tag as the ref.
-   Only full release tags (`vX.Y.Z`) get a release cycle.
+   Only full release tags (`vX.Y.Z`) get a release cycle, and only from v1.3.0 on: the report runs
+   the script as it was at the tag, and earlier tags predate this.
 
 To prepare a release by hand instead (e.g. to test locally), run `yarn tsx scripts/release/prepare-release.ts`
 on an up-to-date `main` with tags fetched; it makes the same edits in your working tree.

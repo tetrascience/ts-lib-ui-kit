@@ -524,9 +524,10 @@ panels`) — the `check` CI job (semantic PR title) rejects anything else.
 - Test results reported to Zephyr Scale via `scripts/zephyr/report-zephyr-results.ts`.
 - **A release tag gets its own test cycle for QE.** A `vX.Y.Z` tag push runs `Storybook Tests`
   (`storybook-tests.yml`), and `zephyr-report-results.yml` reports that run into the cycle
-  `React UI Lib vX.Y.Z - Storybook Tests`, inside the TEST_CYCLE folder `React UI Lib vX.Y.Z`. The
+  `React UI Lib vX.Y.Z GA`. Cycles are filed one TEST_CYCLE folder per major, named for the major's
+  first release (`React UI Lib vX.0.0`): every 1.x minor and patch goes in `React UI Lib v1.0.0`. The
   script finds both in Zephyr by name and creates them only when missing (`resolveReleaseCycle`), so a
-  re-run reuses them. Release runs skip the per-branch cycle-key cache on purpose: it expires, and a
+  re-run reuses them, as does a cycle QE already created under that name in the folder. Release runs skip the per-branch cycle-key cache on purpose: it expires, and a
   key cached for one tag must never serve another. The workflow's "Detect release tag" step sets
   `ZEPHYR_RELEASE_TAG` only when `head_branch` is `vX.Y.Z` and that tag points at the tested commit,
   because a branch can carry the same name. The script writes the cycle key and a link to it to the

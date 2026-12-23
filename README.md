@@ -292,6 +292,8 @@ TetraScience-specific compositions built from UI primitives:
 
 AppShellSimple, AssistantLayout, Chat, ConfirmDialog, DataAppShell (with PrimaryNav, SecondaryNav, RightPanel), EmptyState, FormPatterns, MoleculeStructure, PlateMapEditor, ProcessFlow, RichListItem, StatCard, TdpLink, TdpSearch, TdpUrl, TopBar, UserMenu
 
+`TdpLink` and the `Button` `link` variant share the kit's one text-link style: primary colour with no underline at rest, underlined on hover.
+
 #### Full-height pages in an app shell with a build-info footer
 
 Passing `version` or `commitSha` to `AppShellSimple` (or `commitSha` to `DataAppShell`) adds a

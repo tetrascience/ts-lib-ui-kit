@@ -1,3 +1,5 @@
+// Design-system documentation stories: kept out of Zephyr on purpose; the sync skips this folder (UXT-455).
+
 import { Accessibility, BarChart3, LayoutDashboard, Moon, Puzzle, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,13 +10,12 @@ import {
   type BuildInfo,
   type DeployedVersion,
   type VersionSource,
-} from "../../.storybook/deployed-version";
-import pkg from "../../package.json";
-
-import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { Separator } from "./ui/separator";
+} from "../../../.storybook/deployed-version";
+import pkg from "../../../package.json";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
+import { Separator } from "../ui/separator";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { SVGProps } from "react";
@@ -746,6 +747,5 @@ export const Overview: Story = {
   parameters: {
     // Full-page foundations showcase — a code snippet is meaningless here.
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "SW-T1469" },
   },
 };

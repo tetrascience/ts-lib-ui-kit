@@ -25,6 +25,8 @@ import path from "path";
 import { XMLParser } from "fast-xml-parser";
 import { Node, Project, type VariableDeclaration } from "ts-morph";
 
+import { isZephyrExcluded } from "./storybook-zephyr-mapping";
+
 import type { ZephyrClient, ZephyrScreenshot, ZephyrStep } from "ts-lib-zephyr-nodejs";
 
 /**
@@ -551,8 +553,8 @@ export function parseJUnitXML(xmlContent: string, mappingOverride?: ZephyrMappin
     const storyKey = `${classname}::${testName}`;
     const ids: string[] = mapping[storyKey] || [];
 
-    // Skip if no Zephyr IDs found
-    if (ids.length === 0) continue;
+    // Skip if no Zephyr IDs found, or the story lives in a folder kept out of Zephyr
+    if (ids.length === 0 || isZephyrExcluded(classname)) continue;
 
     const { status, comment } = determineTestStatus(testCase);
 

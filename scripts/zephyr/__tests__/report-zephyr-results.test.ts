@@ -137,6 +137,22 @@ describe("report-zephyr-results", () => {
       "src/components/Suite.stories.tsx::Timed test": ["SW-T400"],
     };
 
+    it("should send no result for a story under a Zephyr-excluded folder", () => {
+      const xml = `<testsuites>
+  <testsuite name="Foundations" tests="2">
+    <testcase classname="src/components/foundations/Spacing.stories.tsx" name="Overview" time="0.5"/>
+    <testcase classname="src/components/Button.stories.tsx" name="Button renders correctly" time="0.5"/>
+  </testsuite>
+</testsuites>`;
+
+      const results = parseJUnitXML(xml, {
+        ...testMapping,
+        "src/components/foundations/Spacing.stories.tsx::Overview": ["SW-T1470"],
+      });
+
+      expect(results.map((result) => result.testCaseKey)).toEqual(["SW-T123"]);
+    });
+
     it("should parse XML and extract test results with Zephyr IDs from story mapping", () => {
       const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>

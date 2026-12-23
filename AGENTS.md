@@ -522,6 +522,16 @@ panels`) — the `check` CI job (semantic PR title) rejects anything else.
 
 - Zephyr HTTP is handled by a shared internal `ts-lib-zephyr-nodejs` library (`ZephyrClient` + helpers). The repo's scripts are thin wrappers around it — JUnit parsing, story parsing/write-back, cycle resolution, and folder mapping stay local.
 - Test results reported to Zephyr Scale via `scripts/zephyr/report-zephyr-results.ts`.
+- **A release tag gets its own test cycle for QE.** A `vX.Y.Z` tag push runs `Storybook Tests`
+  (`storybook-tests.yml`), and `zephyr-report-results.yml` reports that run into the cycle
+  `React UI Lib vX.Y.Z - Storybook Tests`, inside the TEST_CYCLE folder `React UI Lib vX.Y.Z`. The
+  script finds both in Zephyr by name and creates them only when missing (`resolveReleaseCycle`), so a
+  re-run reuses them. Release runs skip the per-branch cycle-key cache on purpose: it expires, and a
+  key cached for one tag must never serve another. The workflow's "Detect release tag" step sets
+  `ZEPHYR_RELEASE_TAG` only when `head_branch` is `vX.Y.Z` and that tag points at the tested commit,
+  because a branch can carry the same name, and only when the tagged commit's own reporter (the one
+  the job checks out and runs) knows `ZEPHYR_RELEASE_TAG`; older tags keep the cached branch cycle. The script writes the cycle key and a link to it to the
+  run summary; that summary is the handoff to QE, so keep it.
 - Story-to-testcase sync handled by `scripts/zephyr/sync-storybook-zephyr.ts`
 - Test case IDs live in story parameters: `parameters.zephyr.testCaseId`
 - Do not manually invent, copy, reuse, or paste Zephyr test case IDs between stories.

@@ -1,3 +1,5 @@
+// Design-system documentation stories: kept out of Zephyr on purpose; the sync skips this folder (UXT-455).
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 // ---------------------------------------------------------------------------
@@ -198,6 +200,5 @@ export const Overview: Story = {
   parameters: {
     // Full-page foundations showcase — a code snippet is meaningless here.
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "SW-T1468" },
   },
 };

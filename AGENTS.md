@@ -37,6 +37,7 @@ src/
 ├── components/
 │   ├── ui/          # shadcn/ui primitives (radix-ui + CVA + Tailwind)
 │   ├── composed/    # Multi-component compositions (AppHeader, Sidebar, etc.)
+│   ├── foundations/ # Design-system documentation stories (not synced to Zephyr)
 │   └── charts/      # 12 Plotly.js scientific visualizations:
 │                    #   AreaPlot, BarChart, LinePlot, ScatterPlot,
 │                    #   ScatterPlotInteractive, Histogram, PieChart, BoxPlot,
@@ -525,6 +526,10 @@ panels`) — the `check` CI job (semantic PR title) rejects anything else.
 - Story-to-testcase sync handled by `scripts/zephyr/sync-storybook-zephyr.ts`
 - Test case IDs live in story parameters: `parameters.zephyr.testCaseId`
 - Do not manually invent, copy, reuse, or paste Zephyr test case IDs between stories.
+- Static design-system documentation stories (Introduction, tokens, typography, spacing) go in
+  `src/components/foundations/`, which the sync and the reporter skip (`ZEPHYR_EXCLUDED_DIRS`): they get no
+  test case, still run in CI, and a `testCaseId` there fails the sync. Component stories with play tests go in
+  their component folder.
 - For new stories, leave `parameters.zephyr.testCaseId` absent or set it to `""`; let `sync-storybook-zephyr` generate the real ID.
 - If a story has an incorrect or duplicated non-empty ID, clear only the incorrect story's `testCaseId` to `""`, then run the Zephyr sync workflow.
 - Generate/backfill IDs by applying the `zephyr_sync` label to the PR. Confirm the workflow commits the generated IDs back to the branch.

@@ -140,7 +140,7 @@ export function VizChart({
   // While filling, the chart is out of flow and the wrapper measures the parent alone. When that
   // comes to nothing, the chart goes back in flow and Viz draws at its default height.
   const [parentHasHeight, setParentHasHeight] = useState(true);
-  const flowRef = useRef<HTMLDivElement>(null);
+  const [flowRef, flowSize] = useElementSize<HTMLDivElement>();
   useLayoutEffect(() => {
     const given = wrapperRef.current?.clientHeight ?? 0;
     // Checked again on every resize, for a parent that opens after mount. It settles: in flow, the
@@ -150,7 +150,7 @@ export function VizChart({
       if (filling) return given > 0;
       return given > 0 && Math.abs(given - (flowRef.current?.offsetHeight ?? given)) > 1;
     });
-  }, [height, wrapperRef, measured]);
+  }, [height, wrapperRef, flowRef, measured, flowSize]);
   const fillsParent = height === undefined && parentHasHeight;
 
   // Viz reads the spec height as the plot's, and draws the headline and legend on top of it. The

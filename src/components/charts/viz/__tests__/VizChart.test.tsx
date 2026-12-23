@@ -105,3 +105,46 @@ describe("VizChart height", () => {
     expect(onPlotHeight).toHaveBeenLastCalledWith(360);
   });
 });
+
+describe("VizChart filling its parent", () => {
+  type Observed = { element: Element; notify: (height: number) => void };
+  const observed: Observed[] = [];
+
+  beforeEach(() => {
+    observed.length = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(element: Element) {
+          const notify = (height: number) =>
+            this.callback([{ contentRect: { width: 100, height } } as ResizeObserverEntry], this as never);
+          observed.push({ element, notify });
+        }
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const resize = async (element: Element, property: "clientHeight" | "offsetHeight", height: number) => {
+    Object.defineProperty(element, property, { configurable: true, value: height });
+    await act(async () => {
+      for (const entry of observed) if (entry.element === element) entry.notify(height);
+    });
+  };
+
+  it("rechecks the parent when the chart's own height changes", async () => {
+    await render({});
+    const box = document.querySelector("[data-ts-chart-box]")!;
+    const flow = box.firstElementChild!;
+
+    await resize(flow, "offsetHeight", 352);
+    await resize(box, "clientHeight", 352);
+    expect(flow.className).not.toContain("absolute");
+
+    await resize(flow, "offsetHeight", 320);
+    expect(flow.className).toContain("absolute");
+  });
+});

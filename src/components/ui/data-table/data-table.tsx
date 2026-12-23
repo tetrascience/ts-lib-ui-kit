@@ -281,13 +281,24 @@ function SortableHeaderContent({
   columnLabels,
   truncate,
 }: SortableHeaderContentProps) {
+  const labelId = React.useId();
   if (header.isPlaceholder) return null;
   const canSort = enableSorting && header.column.getCanSort();
   const sorted = header.column.getIsSorted();
   const isNumeric = numericColumns.has(header.column.id);
 
   const label = (
-    <span className={cn("min-w-0", truncate && "truncate")}>
+    <span
+      id={canSort ? labelId : undefined}
+      className={cn(
+        "min-w-0",
+        truncate && "truncate",
+        // Lifts a header template's own controls above the sort button's
+        // stretched hit area, so they stay clickable and do not sort.
+        canSort &&
+          "[&_:is(a,button,input,select,textarea,[tabindex])]:relative [&_:is(a,button,input,select,textarea,[tabindex])]:z-10",
+      )}
+    >
       {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
     </span>
   );
@@ -297,22 +308,26 @@ function SortableHeaderContent({
   }
 
   // A native button, so the header is in the tab order and Enter and Space sort
-  // the column. The sort state itself is announced by `aria-sort` on the `<th>`.
+  // the column. It holds only the icon and takes its name from the label beside
+  // it, because a `header` template may render its own controls and a button
+  // must not contain another interactive element. Its `::after` stretches over
+  // the whole header content, so a click on the label sorts as well. The sort
+  // state itself is announced by `aria-sort` on the `<th>`.
   return (
-    <button
-      type="button"
-      data-slot="data-table-sort"
-      className={cn(
-        "group/sort flex w-full items-center gap-1 min-w-0 cursor-pointer select-none rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        isNumeric && "flex-row-reverse text-right",
-      )}
-      onClick={header.column.getToggleSortingHandler()}
+    <div
+      className={cn("group/sort relative flex items-center gap-1 min-w-0 select-none", isNumeric && "flex-row-reverse")}
     >
       {label}
-      <span
+      <button
+        type="button"
+        data-slot="data-table-sort"
+        aria-labelledby={labelId}
         className={cn(
-          !sorted && "opacity-0 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 transition-opacity",
+          "shrink-0 cursor-pointer rounded-sm after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          !sorted &&
+            "[&>svg]:opacity-0 group-hover/sort:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 [&>svg]:transition-opacity",
         )}
+        onClick={header.column.getToggleSortingHandler()}
       >
         {sorted === "asc" ? (
           <ArrowUpIcon className="size-3.5 text-foreground" />
@@ -321,8 +336,8 @@ function SortableHeaderContent({
         ) : (
           <ArrowUpDownIcon className="size-3.5 text-muted-foreground" />
         )}
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }
 
@@ -1116,7 +1131,7 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
   const hasExplicitSize = columns.some((c) => c.size != null);
 
   // Not memoized: TanStack's table instance is a stable reference that mutates
-  // internally, so children reading table.getState() need fresh context on each render.
+  // internally, so children reading table.state need fresh context on each render.
   const ctx = {
     table,
     columnLabels,

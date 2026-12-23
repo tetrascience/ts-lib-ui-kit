@@ -103,8 +103,12 @@ function copyInlinedLicenses(): Plugin {
   return {
     name: "copy-inlined-licenses",
     apply: "build",
-    writeBundle(options) {
+    writeBundle(options, bundle) {
       if (!options.dir) return;
+      // `storybook build` loads this config too but drops `build.lib`, so it
+      // inlines nothing and has no licence to ship. In the library build the
+      // check below still fails loudly if one inlined package goes missing.
+      if (!Object.keys(bundle).some((file) => file.startsWith("vendor/@tanstack/"))) return;
       for (const name of ["@tanstack/react-table", "@tanstack/table-core"]) {
         const target = path.join(options.dir, "vendor", name);
         if (!fs.existsSync(target)) throw new Error(`${name} was not inlined into ${target}`);

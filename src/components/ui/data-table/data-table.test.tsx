@@ -330,7 +330,7 @@ describe("DataTable sorting", () => {
     { id: 3, name: "Alice", score: 42 },
   ];
 
-  it("renders each sortable header as a focusable native button with a sort icon", () => {
+  it("renders a focusable native sort button in each sortable header, named by its label", () => {
     render(<DataTable columns={personColumns} data={personData} enableSorting />);
     const buttons = sortButtons();
     expect(buttons).toHaveLength(2);
@@ -340,7 +340,34 @@ describe("DataTable sorting", () => {
       expect(button!.tabIndex).toBe(0);
       expect(button!.querySelector("svg")).not.toBeNull();
     }
-    expect(buttons[0]!.textContent).toBe("Name");
+    const labelId = buttons[0]!.getAttribute("aria-labelledby");
+    expect(labelId).toBeTruthy();
+    expect(document.getElementById(labelId!)?.textContent).toBe("Name");
+  });
+
+  it("keeps a header template's own controls outside the sort button", () => {
+    const onInfo = vi.fn();
+    const columns: DataTableColumnDef<Person>[] = [
+      {
+        id: "name",
+        accessorKey: "name",
+        header: () => (
+          <button type="button" data-testid="info" onClick={onInfo}>
+            Name
+          </button>
+        ),
+      },
+    ];
+    render(<DataTable columns={columns} data={unsorted} enableSorting />);
+    const sortButton = sortButtons()[0]!;
+    const info = container.querySelector("[data-testid='info']")!;
+    expect(sortButton.contains(info)).toBe(false);
+    expect(container.querySelector("button button")).toBeNull();
+    expect(document.getElementById(sortButton.getAttribute("aria-labelledby")!)?.textContent).toBe("Name");
+
+    flushSync(() => (info as HTMLElement).click());
+    expect(onInfo).toHaveBeenCalledTimes(1);
+    expect(ariaSorts()).toEqual(["none"]);
   });
 
   it("activating a sort button cycles ascending, descending, unsorted", () => {

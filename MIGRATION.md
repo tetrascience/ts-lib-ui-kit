@@ -23,7 +23,7 @@ that does any of these:
 - types its columns with TanStack's `ColumnDef`,
 - reads the table instance from `useDataTable()`,
 - uses a TanStack feature the DataTable does not register,
-- styles or tests the sortable header's markup.
+- counts the buttons or tab stops in a sortable header.
 
 ### Upgrade checklist
 
@@ -32,7 +32,7 @@ that does any of these:
 3. Rename `sortingFn` to `sortFn` in column definitions.
 4. Check each TanStack API you call on a row, column, cell or the table against
    [the registered features](#only-the-registered-tanstack-features-are-available).
-5. Update CSS and tests that target the sortable header's `<div>`.
+5. Check tests that count the buttons or tab stops in a sortable header.
 
 ### Column and table types
 
@@ -84,15 +84,19 @@ are unaffected. If your app needs one of the others, tell the UX Tools team.
 
 ### Sortable headers are buttons
 
-A sortable column header is now a native `<button data-slot="data-table-sort">` inside the `<th>`.
-It was a `<div>` that only a mouse could use.
+A sortable column header now holds a native `<button data-slot="data-table-sort">` around its sort
+icon, named by the header label. Before, only a mouse could sort.
 
-- A keyboard user can Tab to a header and press Enter or Space to sort. Each sortable column adds
+- A keyboard user can Tab to the button and press Enter or Space to sort. Each sortable column adds
   one tab stop.
+- Clicking anywhere on the header label or icon still sorts.
 - The `<th>` carries `aria-sort`: `ascending` or `descending` on the sorted column, `none` on the
   other sortable columns, and no attribute on a column that cannot sort.
-- Update a test or style that selects the old `div.cursor-pointer`. Select the button by role
-  (`getByRole("button", { name: "Name" })`) or by `[data-slot="data-table-sort"]`.
+- The label is outside the button, so a `header` template that renders its own control stays valid
+  markup. A click on that control no longer sorts the column. In v1.2.x it bubbled to the sort
+  handler.
+- In tests, select the button by role (`getByRole("button", { name: "Name" })`) or by
+  `[data-slot="data-table-sort"]`.
 
 ### New: `getRowId`
 

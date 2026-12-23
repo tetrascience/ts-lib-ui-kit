@@ -710,23 +710,22 @@ export const ReorderWithSorting: Story = {
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
-    await step("Click header text to sort ascending in reorderable table", async () => {
-      // Click the text inside the sort button (not the <th> itself, which has dnd listeners)
-      const nameText = canvas.getByText("Name");
-      await userEvent.click(nameText);
-      expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
+    const nameHeader = () => canvas.getAllByRole("columnheader")[0];
+    const nameSortButton = () => within(nameHeader()).getByRole("button", { name: "Name" });
+
+    await step("Sort ascending in reorderable table", async () => {
+      await userEvent.click(nameSortButton());
+      expect(nameHeader()).toHaveAttribute("aria-sort", "ascending");
     });
 
-    await step("Click same header text again to sort descending", async () => {
-      const nameText = canvas.getByText("Name");
-      await userEvent.click(nameText);
-      expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
+    await step("Sort the same column again to sort descending", async () => {
+      await userEvent.click(nameSortButton());
+      expect(nameHeader()).toHaveAttribute("aria-sort", "descending");
     });
 
-    await step("Click a third time to clear sort", async () => {
-      const nameText = canvas.getByText("Name");
-      await userEvent.click(nameText);
-      expect(canvas.getAllByRole("row").length).toBeGreaterThan(1);
+    await step("Sort a third time to clear sort", async () => {
+      await userEvent.click(nameSortButton());
+      expect(nameHeader()).toHaveAttribute("aria-sort", "none");
     });
 
     await step("Keyboard Enter on a focused header sorts in a reorderable table", async () => {

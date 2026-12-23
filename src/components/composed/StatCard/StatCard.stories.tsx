@@ -172,3 +172,34 @@ export const WithDescription: Story = {
     });
   },
 };
+
+export const Small: Story = {
+  args: {
+    label: "Files Processed",
+    value: "12,480",
+    delta: "+14%",
+    deltaLabel: "vs. last 7 days",
+    trend: "up",
+    size: "sm",
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const root = canvasElement.querySelector("[data-slot='stat-card']")!;
+
+    await step("Root and inner card carry the size", async () => {
+      expect(root).toHaveAttribute("data-size", "sm");
+      expect(root.querySelector("[data-slot='card']")).toHaveAttribute("data-size", "sm");
+    });
+
+    await step("Value and label step down", async () => {
+      expect(canvas.getByText("12,480")).toHaveClass("text-2xl");
+      expect(canvas.getByText("Files Processed")).toHaveClass("text-xs");
+    });
+
+    await step("Delta row steps down and keeps its trend icon", async () => {
+      const deltaRow = canvas.getByText("+14%").parentElement!;
+      expect(deltaRow).toHaveClass("text-xs");
+      expect(deltaRow.querySelector("svg")).toBeInTheDocument();
+    });
+  },
+};

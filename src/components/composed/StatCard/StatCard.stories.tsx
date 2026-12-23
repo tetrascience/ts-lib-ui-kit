@@ -172,3 +172,40 @@ export const WithDescription: Story = {
     });
   },
 };
+
+export const Small: Story = {
+  args: {
+    label: "Files Processed",
+    value: "12,480",
+    delta: "+14%",
+    deltaLabel: "vs. last 7 days",
+    trend: "up",
+    description: "Across all pipelines",
+    size: "sm",
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const root = canvasElement.querySelector("[data-slot='stat-card']")!;
+    const fontSize = (element: Element) => getComputedStyle(element).fontSize;
+
+    await step("Root and inner card carry the size", async () => {
+      expect(root).toHaveAttribute("data-size", "sm");
+      expect(root.querySelector("[data-slot='card']")).toHaveAttribute("data-size", "sm");
+    });
+
+    await step("Value, label and description step down", async () => {
+      const value = canvas.getByText("12,480");
+      expect(value).toHaveClass("text-2xl");
+      expect(fontSize(value)).toBe("24px");
+      expect(fontSize(canvas.getByText("Files Processed"))).toBe("12px");
+      expect(fontSize(canvas.getByText("Across all pipelines"))).toBe("12px");
+    });
+
+    await step("Delta row steps down and keeps its trend icon", async () => {
+      const deltaRow = canvas.getByText("+14%").parentElement!;
+      expect(deltaRow).toHaveClass("text-xs");
+      expect(fontSize(deltaRow)).toBe("12px");
+      expect(deltaRow.querySelector("svg")).toBeInTheDocument();
+    });
+  },
+};

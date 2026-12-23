@@ -12,7 +12,8 @@ import { AppShellSimple, type AppShellSimpleCrumb, type AppShellSimpleNavState }
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { AssistantLayout, AssistantLayoutProvider } from "@/components/composed/AssistantLayout";
+import { AssistantDockControls, AssistantLayout, AssistantLayoutProvider } from "@/components/composed/AssistantLayout";
+import { MockAssistant, MockContent } from "@/components/composed/AssistantLayout/AssistantLayout.mocks";
 import { type NavGroup } from "@/components/composed/DataAppShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -645,7 +646,6 @@ async function expectBoundedPage(
   const main = canvasElement.querySelector('[data-slot="app-shell-simple-content"]');
   const footer = canvasElement.querySelector('[data-slot="build-info-footer"]');
   const composer = canvasElement.querySelector('[data-testid="composer"]');
-  const transcript = within(canvasElement).getByRole("group", { name: "Transcript" });
   if (!(main instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(composer instanceof HTMLElement)) {
     throw new Error("content, footer or composer not found");
   }
@@ -658,10 +658,6 @@ async function expectBoundedPage(
     expect(composer.getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top + 1);
     const gap = main.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
     expect(Math.abs(gap)).toBeLessThanOrEqual(1);
-  });
-
-  await step("the transcript scrolls internally", async () => {
-    expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
   });
 }
 
@@ -689,48 +685,55 @@ export const WithBuildInfoFullHeightPage: Story = {
       </div>
     ),
   },
-  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  play: async ({ canvasElement, step }) => {
+    await expectBoundedPage(canvasElement, step);
+
+    await step("the transcript scrolls internally", async () => {
+      const transcript = within(canvasElement).getByRole("group", { name: "Transcript" });
+      expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
+    });
+  },
   parameters: {
     zephyr: { testCaseId: "SW-T5782" },
   },
 };
 
-/** `AssistantLayout` fills the shell with no marker — it's detected by its `data-slot`. */
+/**
+ * `AssistantLayout` fills the shell with no marker — it's detected by its
+ * `data-slot`. Same view as the Layout Manager stories, hosted in the shell:
+ * the dock controls sit in the top bar, so the provider wraps the shell.
+ */
 export const WithBuildInfoAssistantLayout: Story = {
   args: {
     navGroups: BUILD_INFO_NAV,
     version: "1.4.2",
     commitSha: "3f9c2a1",
+    headerActions: <AssistantDockControls />,
     children: (
-      <AssistantLayoutProvider persist={false}>
-        <AssistantLayout
-          assistantTitle="AI Assistant"
-          assistant={
-            <div className="flex h-full min-h-0 flex-col">
-              <div
-                role="group"
-                aria-label="Transcript"
-                tabIndex={0}
-                className="min-h-0 flex-1 space-y-2 overflow-auto p-3"
-              >
-                {TRANSCRIPT.map((message) => (
-                  <p key={message} className="rounded-md bg-muted/60 px-3 py-2 text-sm">
-                    {message}
-                  </p>
-                ))}
-              </div>
-              <div data-testid="composer" className="shrink-0 border-t p-3 text-sm text-muted-foreground">
-                Ask a question…
-              </div>
-            </div>
-          }
-        >
-          <div className="p-6 text-sm text-muted-foreground">Main content</div>
-        </AssistantLayout>
-      </AssistantLayoutProvider>
+      <AssistantLayout assistant={<MockAssistant />} assistantTitle="AI Assistant">
+        <MockContent />
+      </AssistantLayout>
     ),
   },
-  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  decorators: [
+    (Story) => (
+      <AssistantLayoutProvider defaultDock="right" persist={false}>
+        <Story />
+      </AssistantLayoutProvider>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    await expectBoundedPage(canvasElement, step);
+
+    await step("dock the assistant at the bottom, where it meets the footer", async () => {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Dock assistant bottom" }));
+    });
+    await expectBoundedPage(canvasElement, step);
+
+    await step("dock it back on the right", async () => {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Dock assistant right" }));
+    });
+  },
   parameters: {
     zephyr: { testCaseId: "SW-T5783" },
   },

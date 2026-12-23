@@ -41,7 +41,23 @@ export const alias = {
   "@": path.resolve(__dirname, "./src"),
 };
 
-const externalNames = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)];
+// Dependencies compiled into the kit's own output instead of being left as an
+// external import. TanStack Table v9 publishes ESM only (`"type": "module"`,
+// no `require` condition), so an external `require("@tanstack/react-table")`
+// in the CJS build fails under Jest's CommonJS runtime — and the root barrel
+// reaches it through `DataTable`, so every Jest consumer would break, whether
+// or not it renders a table. A table engine cannot be stubbed the way
+// `jest-setup` stubs a highlighter, so it is inlined: Rollup transpiles it to
+// CJS and tree-shakes it down to the features `DataTable` registers.
+// `@tanstack/table-core` is inlined with it, being a transitive dependency and
+// so never external. Their own dependencies, `@tanstack/react-store` and
+// `@tanstack/store`, do ship CJS and stay external, which is why they are
+// direct `dependencies`. `@tanstack/react-table` stays a dependency too: the
+// kit's `.d.ts` files import its types.
+const inlinedNames = new Set(["@tanstack/react-table"]);
+const externalNames = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)].filter(
+  (name) => !inlinedNames.has(name),
+);
 
 const external = (id: string) => externalNames.some((name) => id === name || id.startsWith(`${name}/`));
 
@@ -77,12 +93,38 @@ function dropVizOsDarkMode(): Plugin {
   };
 }
 
+/**
+ * Ships the licence of each inlined dependency (see `inlinedNames`) next to its
+ * compiled code in `dist/vendor/`. Their MIT licences require the notice to
+ * travel with the copies, and unlike an external dependency these no longer
+ * arrive in the consumer's `node_modules` with their own `LICENSE` file.
+ */
+function copyInlinedLicenses(): Plugin {
+  return {
+    name: "copy-inlined-licenses",
+    apply: "build",
+    writeBundle(options, bundle) {
+      if (!options.dir) return;
+      // `storybook build` loads this config too but drops `build.lib`, so it
+      // inlines nothing and has no licence to ship. In the library build the
+      // check below still fails loudly if one inlined package goes missing.
+      if (!Object.keys(bundle).some((file) => file.startsWith("vendor/@tanstack/"))) return;
+      for (const name of ["@tanstack/react-table", "@tanstack/table-core"]) {
+        const target = path.join(options.dir, "vendor", name);
+        if (!fs.existsSync(target)) throw new Error(`${name} was not inlined into ${target}`);
+        fs.copyFileSync(path.resolve(__dirname, "node_modules", name, "LICENSE"), path.join(target, "LICENSE"));
+      }
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     dropVizOsDarkMode(),
+    copyInlinedLicenses(),
     // Must stay false at this entry count — see "Per-Component Entries" in
     // AGENTS.md for why.
     dts({
@@ -122,6 +164,12 @@ export default defineConfig({
         "jest-setup": path.resolve(__dirname, "src/jest-setup.tsx"),
       },
       cssFileName: "index",
+      // The default names, except that an inlined dependency (see
+      // `inlinedNames`) is written under `dist/vendor/` rather than
+      // `dist/node_modules/`: npm and Yarn leave every `node_modules`
+      // directory out of a packed tarball, so those files would not ship.
+      fileName: (format, entryName) =>
+        `${entryName.replaceAll("node_modules/", "vendor/")}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
       external,

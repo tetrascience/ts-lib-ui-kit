@@ -6,7 +6,7 @@
  * If the kit were installed as a regular npm dependency, npm would also
  * install *its* declared dependencies, including the AWS SDK packages
  * `src/server/**` uses (this verification never touches server code — only
- * client components: ui/code-block, charts/AreaPlot, composed/MoleculeStructure).
+ * client components: ui/code-block, ui/data-table, composed/Chart, composed/MoleculeStructure).
  * Those AWS SDK packages transitively pull in `protobufjs` and a
  * `fast-xml-parser` version well past what the root project's own
  * yarn.lock pins, both flagged by dependency scanning — findings this

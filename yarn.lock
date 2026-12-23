@@ -8077,22 +8077,48 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/react-table@npm:^8.21.3":
-  version: 8.21.3
-  resolution: "@tanstack/react-table@npm:8.21.3"
+"@tanstack/react-store@npm:^0.11.4":
+  version: 0.11.4
+  resolution: "@tanstack/react-store@npm:0.11.4"
   dependencies:
-    "@tanstack/table-core": "npm:8.21.3"
+    "@tanstack/store": "npm:0.11.3"
+    use-sync-external-store: "npm:^1.6.0"
   peerDependencies:
-    react: ">=16.8"
-    react-dom: ">=16.8"
-  checksum: 10c0/85d1d0fcb690ecc011f68a5a61c96f82142e31a0270dcf9cbc699a6f36715b1653fe6ff1518302a6d08b7093351fc4cabefd055a7db3cd8ac01e068956b0f944
+    "@types/react": "*"
+    react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/d2fc2abae241625b78d61ea778894ad045088fe15362fbff0af75be7e13cbb677b05229e21f83c321ed1e32ac0cce9bbfcce8e28f957bda5e46c3bc76e6f8f7e
   languageName: node
   linkType: hard
 
-"@tanstack/table-core@npm:8.21.3":
-  version: 8.21.3
-  resolution: "@tanstack/table-core@npm:8.21.3"
-  checksum: 10c0/40e3560e6d55e07cc047024aa7f83bd47a9323d21920d4adabba8071fd2d21230c48460b26cedf392588f8265b9edc133abb1b0d6d0adf4dae0970032900a8c9
+"@tanstack/react-table@npm:^9.3.6":
+  version: 9.3.6
+  resolution: "@tanstack/react-table@npm:9.3.6"
+  dependencies:
+    "@tanstack/react-store": "npm:^0.11.4"
+    "@tanstack/table-core": "npm:9.3.6"
+  peerDependencies:
+    react: ">=18"
+  checksum: 10c0/1553d63ab786948c775f7c51c6dfdaa0528df6073673b6f000625ead19140a8d3d95757f73850fcc5b45402dd0374af87a5cb04ee77f9ebfa0717570d7e94e5d
+  languageName: node
+  linkType: hard
+
+"@tanstack/store@npm:0.11.3, @tanstack/store@npm:^0.11.3":
+  version: 0.11.3
+  resolution: "@tanstack/store@npm:0.11.3"
+  checksum: 10c0/4a3ca3c4e3b4eb93b9683cb154ac8f51fbd18cef5a8e30b1f246bbf8e3a44d8f2918f7e844d5e62a6c814b0a2ef9d4e97abff232f55445a41c618aca371984db
+  languageName: node
+  linkType: hard
+
+"@tanstack/table-core@npm:9.3.6":
+  version: 9.3.6
+  resolution: "@tanstack/table-core@npm:9.3.6"
+  dependencies:
+    "@tanstack/store": "npm:^0.11.3"
+  checksum: 10c0/367d5271ce43a5cf9b66766fcc569e30b5b51c4046b698819f5ef6517e89b7ec226c71413dfba55128e96332287a632a52e5030d06c646cf1975990d995b10ab
   languageName: node
   linkType: hard
 
@@ -8221,7 +8247,9 @@ __metadata:
     "@streamdown/math": "npm:^1.0.2"
     "@streamdown/mermaid": "npm:^1.0.2"
     "@tailwindcss/vite": "npm:^4.2.2"
-    "@tanstack/react-table": "npm:^8.21.3"
+    "@tanstack/react-store": "npm:^0.11.4"
+    "@tanstack/react-table": "npm:^9.3.6"
+    "@tanstack/store": "npm:^0.11.3"
     "@tetrascience-npm/request": "npm:0.4.0"
     "@tetrascience-npm/ts-connectors-sdk": "npm:^3.2.0"
     "@tetrascience-npm/ts-lib-viz": "npm:0.1.6"

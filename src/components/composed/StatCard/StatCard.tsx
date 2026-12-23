@@ -49,7 +49,7 @@ function StatCard({
     <div data-slot="stat-card" data-size={size} className={cn("w-full", className)} {...props}>
       <Card size={size}>
         <CardHeader>
-          <CardTitle className={cn("font-medium text-muted-foreground", isSmall ? "text-xs" : "text-sm")}>
+          <CardTitle className="text-sm font-medium text-muted-foreground group-data-[size=sm]/card:text-xs">
             {label}
           </CardTitle>
         </CardHeader>

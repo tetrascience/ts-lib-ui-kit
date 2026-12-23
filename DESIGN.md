@@ -246,7 +246,7 @@ const buttonVariants = cva("inline-flex items-center justify-center rounded-md f
       outline: "border border-input bg-transparent hover:bg-accent",
       destructive: "bg-destructive text-white hover:bg-destructive/90",
       ghost: "hover:bg-accent hover:text-accent-foreground",
-      link: "text-primary underline-offset-4 hover:underline",
+      link: "text-primary underline-offset-2 hover:underline",
     },
     size: {
       xs: "h-6 px-2 text-xs",
@@ -277,6 +277,15 @@ import {
   DialogTitle,
 } from "@tetrascience-npm/tetrascience-react-ui";
 ```
+
+### Link Style
+
+There is one style for text links: primary colour and no underline at rest
+(`text-primary`), an underline with a 2px offset on hover
+(`hover:underline underline-offset-2`), and a visible focus ring on keyboard
+focus. `TDPLink` and the `Button` `link` variant both follow it. A link inside a
+block of body text adds `className="underline"`, because colour alone does not
+distinguish it from the surrounding text (WCAG 1.4.1).
 
 ### Accessibility Requirements
 

@@ -196,7 +196,11 @@ export const InlineWithText: Story = {
   name: "Inline with Text",
   render: (args) => (
     <p>
-      Click here to <TDPLink {...args}>view the file details</TDPLink> for more information.
+      Click here to{" "}
+      <TDPLink {...args} className="underline">
+        view the file details
+      </TDPLink>{" "}
+      for more information.
     </p>
   ),
   args: {
@@ -215,6 +219,40 @@ export const InlineWithText: Story = {
   },
   parameters: {
     zephyr: { testCaseId: "SW-T1134" },
+  },
+};
+
+export const States: Story = {
+  name: "States",
+  render: () => (
+    <div className="flex gap-6">
+      <TDPLink path="/file/abc-123">Rest</TDPLink>
+      <TDPLink path="/file/abc-123" className="underline">
+        Hover
+      </TDPLink>
+      <TDPLink path="/file/abc-123">Focus</TDPLink>
+    </div>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const rest = canvas.getByRole("link", { name: "Rest" });
+    const focus = canvas.getByRole("link", { name: "Focus" });
+
+    await step("No underline at rest, underline on hover", async () => {
+      await expect(getComputedStyle(rest).textDecorationLine).toBe("none");
+      await expect(rest).toHaveClass("hover:underline", "underline-offset-2");
+      await expect(getComputedStyle(rest).textUnderlineOffset).toBe("2px");
+    });
+
+    await step("Focus ring on keyboard focus", async () => {
+      await userEvent.tab();
+      await userEvent.tab();
+      await userEvent.tab();
+      await expect(focus).toHaveFocus();
+      await expect(getComputedStyle(focus).outlineStyle).toBe("solid");
+      await expect(getComputedStyle(focus).outlineWidth).toBe("2px");
+      await expect(getComputedStyle(focus).textDecorationLine).toBe("none");
+    });
   },
 };
 

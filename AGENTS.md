@@ -529,7 +529,8 @@ panels`) — the `check` CI job (semantic PR title) rejects anything else.
   re-run reuses them. Release runs skip the per-branch cycle-key cache on purpose: it expires, and a
   key cached for one tag must never serve another. The workflow's "Detect release tag" step sets
   `ZEPHYR_RELEASE_TAG` only when `head_branch` is `vX.Y.Z` and that tag points at the tested commit,
-  because a branch can carry the same name. The script writes the cycle key and a link to it to the
+  because a branch can carry the same name, and only when the tagged commit's own reporter (the one
+  the job checks out and runs) knows `ZEPHYR_RELEASE_TAG`; older tags keep the cached branch cycle. The script writes the cycle key and a link to it to the
   run summary; that summary is the handoff to QE, so keep it.
 - Story-to-testcase sync handled by `scripts/zephyr/sync-storybook-zephyr.ts`
 - Test case IDs live in story parameters: `parameters.zephyr.testCaseId`

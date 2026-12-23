@@ -32,10 +32,13 @@ permissions:
 
 jobs:
   report:
-    # One report at a time per branch/tag, so two runs for the same release can't
-    # both miss the cycle (or its folder) and create it twice.
+    # One report at a time per release tag, so two runs for the same release can't
+    # both miss the cycle (or its folder) and create it twice. Only refs that look
+    # like a tag (`v…`) share a group: GitHub keeps a single pending run per group
+    # and drops the rest, which would lose reports on a busy branch, so every other
+    # run gets a group of its own.
     concurrency:
-      group: zephyr-report-${{ github.event.workflow_run.head_branch || inputs.test_cycle }}
+      group: zephyr-report-${{ startsWith(github.event.workflow_run.head_branch, 'v') && github.event.workflow_run.head_branch || github.run_id }}
       cancel-in-progress: false
     # Run on workflow_run (when Storybook Tests completes) or workflow_dispatch (manual).
     # For the workflow_run path, require the triggering run to originate from THIS
@@ -93,8 +96,11 @@ jobs:
       # A Storybook Tests run on a release tag (tag push, or a manual dispatch with
       # ref=vX.Y.Z) reports `head_branch` as the tag name. A branch can carry the
       # same name, so the run counts as a release only when the tag exists in this
-      # repository and points at the commit that was tested. The ref name is read
-      # from the environment, never interpolated into the script.
+      # repository and points at the commit that was tested. The script that runs
+      # is the tagged commit's own (see the checkout above), so the tag must also
+      # contain a reporter that knows about release cycles; an older tag keeps the
+      # per-branch cached cycle it always had. The ref name is read from the
+      # environment, never interpolated into the script.
       - name: Detect release tag
         id: release
         if: github.event_name == 'workflow_run'
@@ -105,7 +111,11 @@ jobs:
           if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             # Lists the tag and, for an annotated tag, the commit it peels to (last).
             tag_sha=$(git ls-remote origin "refs/tags/$HEAD_REF" "refs/tags/$HEAD_REF^{}" | tail -n 1 | cut -f 1)
-            if [[ -n "$tag_sha" && "$tag_sha" == "$HEAD_SHA" ]]; then
+            if [[ -z "$tag_sha" || "$tag_sha" != "$HEAD_SHA" ]]; then
+              echo "$HEAD_REF is not a tag at the tested commit; reporting as a branch run."
+            elif ! grep -q ZEPHYR_RELEASE_TAG scripts/zephyr/report-zephyr-results.ts; then
+              echo "$HEAD_REF predates release cycles; reporting as a branch run."
+            else
               echo "tag=$HEAD_REF" >> "$GITHUB_OUTPUT"
               echo "Release tag run: $HEAD_REF"
             fi

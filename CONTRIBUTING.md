@@ -394,7 +394,9 @@ create git tags by hand.**
 
    Re-running either workflow for the same tag adds executions to the same cycle; it does not create a
    second cycle or folder. To redo the run by hand, dispatch `Storybook Tests` with the tag as the ref.
-   Only full release tags (`vX.Y.Z`) get a release cycle.
+   Only full release tags (`vX.Y.Z`) get a release cycle, and only tags that contain this automation
+   (`v1.3.0` onwards): the report runs the tagged commit's own script, so a run on an older tag still
+   reports into that tag's cached `React UI Lib Storybook Tests - vX.Y.Z` cycle at the root.
 
 To prepare a release by hand instead (e.g. to test locally), run `yarn tsx scripts/release/prepare-release.ts`
 on an up-to-date `main` with tags fetched; it makes the same edits in your working tree.

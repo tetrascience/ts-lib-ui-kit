@@ -488,7 +488,9 @@ export async function findCycleInFolder(
   folderId: number,
   name: string,
 ): Promise<string | null> {
-  for (let startAt = 0; ; startAt += CYCLE_PAGE_SIZE) {
+  // Advance by what the page actually held, not by the size asked for: if the API
+  // returns a short non-final page, stepping by the page size would skip cycles.
+  for (let startAt = 0; ; ) {
     const page = await client.request<{ values?: Array<{ key: string; name: string }>; isLast?: boolean }>(
       "GET",
       `/testcycles?projectKey=${PROJECT_KEY}&folderId=${folderId}&startAt=${startAt}&maxResults=${CYCLE_PAGE_SIZE}`,
@@ -497,6 +499,7 @@ export async function findCycleInFolder(
     const match = values.find((cycle) => cycle.name === name);
     if (match) return match.key;
     if (page.isLast !== false || values.length === 0) return null;
+    startAt += values.length;
   }
 }
 

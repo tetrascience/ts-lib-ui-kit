@@ -405,7 +405,7 @@ describe("report-zephyr-results", () => {
   type Cycle = { key: string; name: string; folderId?: number };
 
   /** In-memory stand-in for the Zephyr endpoints the cycle resolution touches. */
-  function fakeZephyr(initial: { folders?: Folder[]; cycles?: Cycle[] } = {}) {
+  function fakeZephyr(initial: { folders?: Folder[]; cycles?: Cycle[]; maxPageSize?: number } = {}) {
     const folders = [...(initial.folders ?? [])];
     const cycles = [...(initial.cycles ?? [])];
 
@@ -420,7 +420,8 @@ describe("report-zephyr-results", () => {
         const query = new URLSearchParams(path.slice(path.indexOf("?") + 1));
         const inFolder = cycles.filter((c) => c.folderId === Number(query.get("folderId")));
         const startAt = Number(query.get("startAt"));
-        const maxResults = Number(query.get("maxResults"));
+        // Like the real API, the server may return fewer items than were asked for.
+        const maxResults = Math.min(Number(query.get("maxResults")), initial.maxPageSize ?? Infinity);
         return {
           values: inFolder.slice(startAt, startAt + maxResults),
           isLast: startAt + maxResults >= inFolder.length,
@@ -556,6 +557,15 @@ describe("report-zephyr-results", () => {
 
       await expect(findCycleInFolder(zephyr.client, 42, "Wanted")).resolves.toBe("SW-R149");
       expect(zephyr.request).toHaveBeenCalledTimes(2);
+    });
+
+    it("should not skip cycles when the API returns pages shorter than requested", async () => {
+      const cycles = Array.from({ length: 150 }, (_, i) => ({ key: `SW-R${i}`, name: `Other ${i}`, folderId: 42 }));
+      // Sits in the gap a page-size step would jump over (items 40-99).
+      cycles[75].name = "Wanted";
+      const zephyr = fakeZephyr({ cycles, maxPageSize: 40 });
+
+      await expect(findCycleInFolder(zephyr.client, 42, "Wanted")).resolves.toBe("SW-R75");
     });
 
     it("should return null when the folder has no cycle of that name", async () => {

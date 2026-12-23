@@ -43,7 +43,7 @@ function DataTablePagination({
 
   const pageCount = table.getPageCount();
   const { pageIndex, pageSize } = table.state.pagination;
-  const totalRows = table.getPrePaginatedRowModel().rows.length;
+  const totalRows = table.getRowCount();
   const pageItems = getPageItems(pageCount, pageIndex);
 
   if (totalRows === 0) return null;

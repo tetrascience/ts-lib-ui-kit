@@ -1,5 +1,5 @@
 import * as React from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import compoundsData from "../../../../.storybook/__fixtures__/compounds";
 import moleculesData from "../../../../.storybook/__fixtures__/molecules";
@@ -243,6 +243,24 @@ export const Sorting: Story = {
     await step("Tab moves focus to the next sortable header", async () => {
       await userEvent.tab();
       expect(sortButton(1)).toHaveFocus();
+    });
+
+    await step("A number column sorts by value, in both directions", async () => {
+      const runs = () =>
+        canvas
+          .getAllByRole("row")
+          .slice(1)
+          .map((row) => Number(within(row).getAllByRole("cell")[3].textContent));
+      const byValue = [...runs()].sort((a, b) => a - b);
+
+      await userEvent.click(sortButton(3));
+      expect(header(0)).toHaveAttribute("aria-sort", "none");
+      const first = header(3).getAttribute("aria-sort");
+      expect(runs()).toEqual(first === "ascending" ? byValue : [...byValue].reverse());
+
+      await userEvent.click(sortButton(3));
+      expect(header(3)).toHaveAttribute("aria-sort", first === "ascending" ? "descending" : "ascending");
+      expect(runs()).toEqual(first === "ascending" ? [...byValue].reverse() : byValue);
     });
   },
   parameters: {
@@ -652,6 +670,25 @@ export const Pagination: Story = {
       // Open the page-size select and pick "10"
       await selectOption(canvas.getByRole("combobox"), "10");
       expect(canvas.getByText(/1–10 of/)).toBeInTheDocument();
+    });
+
+    await step("A sort covers every page and goes back to the first", async () => {
+      await userEvent.click(canvas.getByLabelText("Next page"));
+      expect(canvas.getByText(/11–20 of/)).toBeInTheDocument();
+
+      const weightHeader = canvas.getAllByRole("columnheader")[3];
+      await userEvent.click(within(weightHeader).getByRole("button"));
+      await waitFor(() => expect(canvas.getByText(/1–10 of/)).toBeInTheDocument());
+
+      // The page holds the ten extreme weights of the whole dataset, not a
+      // re-ordering of the rows that were on screen.
+      const ascending = weightHeader.getAttribute("aria-sort") === "ascending";
+      const weights = compoundsData.map((compound) => compound.mw).sort((a, b) => (ascending ? a - b : b - a));
+      const shown = canvas
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[3].textContent);
+      expect(shown).toEqual(weights.slice(0, 10).map((weight) => weight.toFixed(2)));
     });
   },
   parameters: {
@@ -1157,6 +1194,30 @@ export const AdvancedFiltering: Story = {
       const rows = canvas.getAllByRole("row");
       // All original data rows should be back (header + 5 workspace rows)
       expect(rows.length).toBeGreaterThan(3);
+    });
+
+    await step("A sort orders the rows the filter shows, and no other", async () => {
+      await userEvent.click(body.getByRole("button", { name: /add filter/i }));
+      await selectOption(body.getAllByRole("combobox")[0], /^status$/i);
+      await selectOption(body.getAllByRole("combobox")[1], /^equals$/i);
+      await userEvent.type(body.getByPlaceholderText(/value/i), "active");
+
+      const cells = (index: number) =>
+        canvas
+          .getAllByRole("row")
+          .slice(1)
+          .map((row) => within(row).getAllByRole("cell")[index].textContent);
+      // "Active" alone: equals ignores case and does not match "Inactive" or "Archived".
+      await waitFor(() => expect(cells(2)).toEqual(["Active", "Active", "Active"]));
+
+      const runsHeader = canvas.getAllByRole("columnheader")[3];
+      await userEvent.click(within(runsHeader).getByRole("button"));
+      const sorted = runsHeader.getAttribute("aria-sort") === "ascending" ? ["94", "142", "217"] : ["217", "142", "94"];
+      expect(cells(3)).toEqual(sorted);
+      expect(cells(2)).toEqual(["Active", "Active", "Active"]);
+
+      await userEvent.click(body.getByRole("button", { name: /clear all/i }));
+      await waitFor(() => expect(canvas.getAllByRole("row")).toHaveLength(6));
     });
   },
   parameters: {

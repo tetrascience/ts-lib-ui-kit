@@ -287,6 +287,37 @@ renders every `withRef` export with a ref and checks the Radix `asChild`
 triggers. CI's `react-18` job reruns the unit and Storybook suites on React
 18.3, where Storybook's console-error check catches any ref warning.
 
+## DataTable: TanStack in manual mode on the tesseract-tables engine (UXT-473)
+
+`DataTable` builds two TanStack tables from the same options and state, and draws one. The engine
+table ([`data-table-engine.ts`](./src/components/ui/data-table/data-table-engine.ts)) registers the
+engine's `sourceFeature` and the kit's `dataTableEngineFeature` in place of TanStack's sorted and
+paginated row models. The other registers `dataTableFeatures` and is the table of v1.2. The engine
+refuses, by throwing at build, any column it would sort by other rules than TanStack: a custom
+`sortFn`, a text sort function on text, `invertSorting`, `sortUndefined: "first"`, a sortable column
+of arrays or objects. `engineSupports()` catches that and the DataTable draws the TanStack table
+instead, so a table that worked before still works. Do not replace the fallback with an error.
+
+- **A page is a row window.** The engine's core row model builds Row objects for
+  `state.rowWindow` alone, which the DataTable derives from the pagination state.
+  `dataTableEngineFeature` reassigns the row-model APIs so they keep their v1.2 meaning:
+  `getRowModel()` is the window, and `getCoreRowModel()` … `getPrePaginatedRowModel()` are every
+  matching row. The full models build lazily and cost a Row per data row, so kit code reads
+  `table.getRowCount()` for a count, never `getPrePaginatedRowModel().rows.length`.
+- **An override must be on an API TanStack reaches through the instance.** TanStack calls some of
+  its own functions statically (`table_getPageCount` calls `table_getRowCount(table)`, and
+  `column_getFirstSortDir` calls `column_getAutoSortDir(column)`), and a reassigned method is not
+  seen there. That is why the page maths is overridden function by function.
+- **Filters go to the engine as predicates** (`splitFilters`), not through TanStack's column
+  filters, whose one function per column cannot express the kit's per-row operators. A predicate
+  must show exactly the rows `applyFilterCondition` shows: the parity test in
+  `data-table-engine.test.tsx` runs every operator against it. A filter row the engine cannot
+  answer that way (dates, mixed types, a key no column stores) is applied to `data` first.
+- **The engine's select-all reads `table.getProjection()`**, which `dataTableEngineFeature`
+  replaces to add the filter predicates. Keep the feature registered after `sourceFeature`.
+- **Row selection state lives in `DataTable`**, not in either table, so it outlives a switch
+  between the two.
+
 ## Component Patterns
 
 **`ui/` components**: Single `kebab-case.tsx` file. shadcn/ui pattern — wraps radix-ui or @base-ui/react with CVA variants and Tailwind classes via `cn()`.
@@ -460,6 +491,8 @@ Run the audit directly with `yarn tsx scripts/storybook-docs/audit-story-sources
 [`src/jest-setup.tsx`](./src/jest-setup.tsx) is a single self-registering setup file — consumers add it to Jest's `setupFiles`. On import (guarded on the module-scoped `jest` wrapper variable — it is NOT a real global, so read it as a free variable behind `typeof`) it calls `jest.mock(id, factory)` for every dep Jest's CJS runtime can't load — ESM-only packages (streamdown, shiki/@shikijs subpaths, use-stick-to-bottom, react-resizable-panels) and optional peers (plotly.js-dist, @rdkit/rdkit, @streamdown/math|mermaid) — and installs jsdom shims (ResizeObserver, matchMedia, pointer capture; verified against this repo's jsdom ^28, which implements none of them natively — these are load-bearing, not defensive). Mock registration is non-virtual when the module resolves (Jest keys it by real path) with a `{ virtual: true }` fallback when it doesn't (`import`-only exports or uninstalled peers; virtual bare-specifier mocks are keyed by the specifier and intercept globally — verified empirically against real Jest, both directions). **When adding a dependency, check whether it's ESM-only (`"type": "module"` with no `require` export condition); if a kit module imports it — statically or via the lazy loaders — add a registration there**, or Jest consumers regress to `ERR_REQUIRE_ESM`. Registrations use exact module ids (including each `@shikijs/langs/<lang>` the `CodeBlock` highlighter loads), so extending `src/lib/shiki.ts`'s language set means extending `KIT_SHIKI_LANGUAGES` there too — a test asserts they stay equal. Entry basename must not be `index` — vite-plugin-dts emits a flat `<basename>.d.ts` per entry and a second `index` clobbers the root `dist/index.d.ts`.
 
 **A dependency that cannot be stubbed is inlined instead (UXT-472).** A stub only works for something a test can do without, such as a highlighter or a chart renderer. TanStack Table v9 is ESM-only and is the engine of `DataTable`, which the root barrel reaches, so `vite.config.ts` lists it in `inlinedNames`: Rollup compiles `@tanstack/react-table` and its transitive `@tanstack/table-core` into `dist/vendor/` in both formats, tree-shaken to the features `DataTable` registers. Three things are load-bearing. `lib.fileName` rewrites `node_modules/` to `vendor/`, because npm and Yarn leave every `node_modules` directory out of a packed tarball. `copyInlinedLicenses()` ships each inlined package's licence beside its code. And the inlined packages' own dependencies must be direct `dependencies` of the kit so they stay external and resolvable (`@tanstack/react-store`, `@tanstack/store`). `@tanstack/react-table` stays in `dependencies` for its types only. `scripts/verify-jest-consumer` renders and sorts a `DataTable` with no TanStack Table package installed.
+
+**The DataTable's engine is inlined as a `devDependency` (UXT-473).** `DataTable` sorts and filters on `@tetrascience-npm/ts-lib-tesseract-tables`, through its `./tanstack` adapter. That package is ESM-only too, so it is compiled into `dist/vendor/` like TanStack Table. It must stay out of `dependencies` and `peerDependencies`: its `package.json` declares non-optional peers on React 19, the kit itself, ts-lib-viz and lucide-react (for the grid components of its root entry), and npm installs or enforces a dependency's peers, which fails a React 18 app's install. Anything outside those two lists is bundled, so being a `devDependency` is what inlines it. Import only the `./tanstack` entry, never the root, which pulls in React components and the kit. Keep its types out of the kit's public `.d.ts` files, because a consumer does not have the package: everything that names them lives in `data-table-engine.ts`, and `data-table.tsx` exports types built from `dataTableFeatures` alone. The engine marks each projection with `performance.measure`, which Jest's jsdom lacks; `ensureUserTiming()` in `data-table-engine.ts` covers that, and `verify-jest-consumer` is what caught it.
 
 **Dynamic-import gotcha (load-bearing):** several of these deps (plotly, the shiki subpaths) are reached via dynamic `import()`, not a static `import`. Rollup's CJS output keeps an external dynamic `import()` as a _native_ `import()` by default — invisible to `jest.mock`, and Jest throws `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG` the moment it's reached. `vite.config.ts`'s `output.dynamicImportInCjs: false` rewrites these to an interop-wrapped `require()` instead, which Jest _can_ mock — but that interop helper unconditionally does `namespace.default = <raw factory return>` with **no `__esModule` check**. A mock factory for one of these must return the value the consuming code expects at `.default` **directly** — `() => []`, not `() => ({ default: [] })` — or the double-wrap surfaces as a runtime `TypeError` the first time the "mocked" path is actually exercised, not at registration time. `@rdkit/rdkit` also has a supported, more accurate escape hatch for real behavioral tests: `configureRDKit({ importFactory })` (exported from `composed/MoleculeStructure`) injects a fake module directly, bypassing the dynamic import entirely — see `src/components/composed/MoleculeStructure/__tests__/rdkit-loader.test.ts` for a fuller fake to model one on.
 

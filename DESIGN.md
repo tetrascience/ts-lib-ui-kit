@@ -67,104 +67,104 @@ import {
 
 ## 3. Component Inventory
 
-| Component                | Category           | Base (shadcn)              | Key Additions                                            | Status |
-| ------------------------ | ------------------ | -------------------------- | -------------------------------------------------------- | ------ |
-| `Button`                 | Actions            | `button`                   | 8 size variants, icon-only mode                          | Stable |
-| `ButtonGroup`            | Actions            | —                          | Segmented button container                               | Stable |
-| `Toggle`                 | Actions            | `toggle`                   | Pressable on/off button                                  | Stable |
-| `ToggleGroup`            | Actions            | `toggle-group`             | Exclusive/multi-select toggle set                        | Stable |
-| `Calendar`               | Forms & Inputs     | `calendar`                 | —                                                        | Stable |
-| `Checkbox`               | Forms & Inputs     | `checkbox`                 | —                                                        | Stable |
-| `CodeEditor`             | Forms & Inputs     | —                          | Monaco editor, theme-aware                               | Stable |
-| `Combobox`               | Forms & Inputs     | `command`                  | Searchable select                                        | Stable |
-| `Field`                  | Forms & Inputs     | —                          | Label + input + error wrapper                            | Stable |
-| `Input`                  | Forms & Inputs     | `input`                    | —                                                        | Stable |
-| `InputGroup`             | Forms & Inputs     | —                          | Leading/trailing adornments                              | Stable |
-| `Label`                  | Forms & Inputs     | `label`                    | —                                                        | Stable |
-| `RadioGroup`             | Forms & Inputs     | `radio-group`              | —                                                        | Stable |
-| `Select`                 | Forms & Inputs     | `select`                   | —                                                        | Stable |
-| `Slider`                 | Forms & Inputs     | `slider`                   | —                                                        | Stable |
-| `Switch`                 | Forms & Inputs     | `switch`                   | —                                                        | Stable |
-| `Textarea`               | Forms & Inputs     | `textarea`                 | —                                                        | Stable |
-| `Breadcrumb`             | Navigation & Menus | `breadcrumb`               | —                                                        | Stable |
-| `Command`                | Navigation & Menus | `command`                  | Command palette / search                                 | Stable |
-| `ContextMenu`            | Navigation & Menus | `context-menu`             | —                                                        | Stable |
-| `DropdownMenu`           | Navigation & Menus | `dropdown-menu`            | —                                                        | Stable |
-| `Menubar`                | Navigation & Menus | `menubar`                  | —                                                        | Stable |
-| `NavigationMenu`         | Navigation & Menus | `navigation-menu`          | —                                                        | Stable |
-| `Sidebar`                | Navigation & Menus | `sidebar`                  | App-level sidebar pattern                                | Stable |
-| `Tabs`                   | Navigation & Menus | `tabs`                     | —                                                        | Stable |
-| `Accordion`              | Layout & Structure | `accordion`                | —                                                        | Stable |
-| `AspectRatio`            | Layout & Structure | `aspect-ratio`             | —                                                        | Stable |
-| `Card`                   | Layout & Structure | `card`                     | —                                                        | Stable |
-| `Collapsible`            | Layout & Structure | `collapsible`              | —                                                        | Stable |
-| `Resizable`              | Layout & Structure | `resizable`                | —                                                        | Stable |
-| `ScrollArea`             | Layout & Structure | `scroll-area`              | —                                                        | Stable |
-| `Separator`              | Layout & Structure | `separator`                | —                                                        | Stable |
-| `AlertDialog`            | Overlays           | `alert-dialog`             | —                                                        | Stable |
-| `Dialog`                 | Overlays           | `dialog`                   | —                                                        | Stable |
-| `HoverCard`              | Overlays           | `hover-card`               | —                                                        | Stable |
-| `Popover`                | Overlays           | `popover`                  | —                                                        | Stable |
-| `Sheet`                  | Overlays           | `sheet`                    | —                                                        | Stable |
-| `Tooltip`                | Overlays           | `tooltip`                  | —                                                        | Stable |
-| `Alert`                  | Feedback & Status  | `alert`                    | —                                                        | Stable |
-| `Banner`                 | Feedback & Status  | —                          | Full-width dismissible page-level banner                 | Stable |
-| `Progress`               | Feedback & Status  | `progress`                 | Determinate + indeterminate progress bar                 | Stable |
-| `Skeleton`               | Feedback & Status  | `skeleton`                 | —                                                        | Stable |
-| `Sonner`                 | Feedback & Status  | `sonner`                   | Toast notifications                                      | Stable |
-| `Spinner`                | Feedback & Status  | —                          | Loading indicator                                        | Stable |
-| `Avatar`                 | Data Display       | `avatar`                   | —                                                        | Stable |
-| `Badge`                  | Data Display       | `badge`                    | —                                                        | Stable |
-| `Carousel`               | Data Display       | `carousel`                 | —                                                        | Stable |
-| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter       | Stable |
-| `DataTable`              | Data Display       | —                          | TanStack Table v9 wrapper, pagination, column toggle     | In Dev |
-| `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
-| `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |
-| `Snippet`                | Data Display       | —                          | Copy-to-clipboard command box, built on InputGroup       | Stable |
-| `Table`                  | Data Display       | `table`                    | —                                                        | Stable |
-| `TetraScienceIcon`       | Data Display       | —                          | Brand icon component                                     | Stable |
-| `Text`                   | Data Display       | —                          | Preset type scale, `as` + `variant` independent          | Beta   |
-| `Tree`                   | Data Display       | —                          | WAI-ARIA tree view, roving focus, typeahead, `*`, guides | Beta   |
-| `AppLayout`              | Composed           | —                          | Full app shell with sidebar                              | Stable |
-| `AppHeader`              | Composed           | —                          | Top nav with avatar/actions                              | Stable |
-| `Main`                   | Composed           | —                          | Main content area with navbar, sidebar, tab bar          | Stable |
-| `Navbar`                 | Composed           | —                          | Secondary nav bar                                        | Stable |
-| `ProcessFlow`            | Composed           | —                          | Controlled multi-step workflow visualizer                | Stable |
-| `Sidebar` (composed)     | Composed           | —                          | App sidebar with navigation sections                     | Stable |
-| `LaunchContent`          | Composed           | —                          | Launch/welcome content panel                             | Stable |
-| `ProtocolConfiguration`  | Composed           | —                          | Protocol config form                                     | Stable |
-| `ProtocolYamlCard`       | Composed           | —                          | YAML protocol display card                               | Stable |
-| `AssistantModal`         | Composed           | `dialog`                   | AI assistant chat modal                                  | Beta   |
-| `CodeScriptEditorButton` | Composed           | —                          | Button that opens code/script editor                     | Stable |
-| `PythonEditorModal`      | Composed           | `dialog` + CodeEditor      | Python script editor                                     | Stable |
-| `TdpSearch`              | Composed           | `command`                  | TetraScience data platform search                        | Stable |
-| `TdpLink`                | Composed           | —                          | TDP-aware link component                                 | Stable |
-| `TopBar`                 | Composed           | —                          | Sticky 3-slot header (left/center/right)                 | Stable |
-| `UserMenu`               | Composed           | `avatar` + `dropdown-menu` | Avatar + account dropdown                                | Stable |
-| `PageHeader`             | Composed           | —                          | Page title + subtitle + trailing action slot             | Beta   |
-| `AppShellSimple`         | Composed           | —                          | Top bar + tri-state side nav; lighter than DataAppShell  | Beta   |
-| `PlateMapEditor`         | Composed           | `card` + `table`           | Plate-map editing surface (form + grid + manifest)       | Stable |
-| `PlateMapForm`           | Composed           | —                          | Card-agnostic well-metadata form panel                   | Stable |
-| `PlateMapGrid`           | Composed           | —                          | Card-agnostic plate grid panel (toolbar + hover + grid)  | Stable |
-| `PlateMapManifest`       | Composed           | `table`                    | Card-agnostic sample-manifest panel                      | Stable |
-| `PlatePaintGrid`         | Composed           | —                          | Drag-to-select SVG well grid                             | Stable |
-| `WellMetadataForm`       | Composed           | —                          | Staged-value field form driving Apply/Clear              | Stable |
-| `WellManifestTable`      | Composed           | `table` + `data-table`     | Per-well table with filter, group-by, fill-down          | Stable |
-| `WellLegend`             | Composed           | `card`                     | Colour-swatch legend for plate categories                | Stable |
-| `PlateMapPlateSelector`  | Composed           | `select` + `tabs`          | Plate chooser (dropdown or tabs variant)                 | Stable |
-| `PlateMapActionsMenu`    | Composed           | `dropdown-menu`            | CSV/template import + export menu                        | Stable |
-| `AreaPlot`               | Chart              | —                          | Plotly area chart                                        | Stable |
-| `BarChart`               | Chart              | —                          | Plotly bar chart (grouped/stacked)                       | Stable |
-| `LinePlot`               | Chart              | —                          | Plotly line chart                                        | Stable |
-| `ScatterPlot`            | Chart              | —                          | Plotly scatter (marker symbols, stacked variant)         | Stable |
-| `Histogram`              | Chart              | —                          | Plotly histogram                                         | Stable |
-| `PieChart`               | Chart              | —                          | Plotly pie                                               | Stable |
-| `BoxPlot`                | Chart              | —                          | Plotly box plot                                          | Stable |
-| `Chromatogram`           | Chart              | —                          | HPLC chromatogram with peak detection                    | Stable |
-| `StackedChromatogram`    | Chart              | —                          | Stacked/overlaid chromatogram runs                       | Stable |
-| `Electropherogram`       | Chart              | —                          | Sequencing trace viewer (A/T/G/C base peaks)             | Stable |
-| `PlateMap`               | Chart              | —                          | 96/384-well plate visualization + generic heatmap        | Stable |
-| `ScatterPlotInteractive` | Chart              | —                          | Zoomable scatter with selection                          | Stable |
+| Component                | Category           | Base (shadcn)              | Key Additions                                                               | Status |
+| ------------------------ | ------------------ | -------------------------- | --------------------------------------------------------------------------- | ------ |
+| `Button`                 | Actions            | `button`                   | 8 size variants, icon-only mode                                             | Stable |
+| `ButtonGroup`            | Actions            | —                          | Segmented button container                                                  | Stable |
+| `Toggle`                 | Actions            | `toggle`                   | Pressable on/off button                                                     | Stable |
+| `ToggleGroup`            | Actions            | `toggle-group`             | Exclusive/multi-select toggle set                                           | Stable |
+| `Calendar`               | Forms & Inputs     | `calendar`                 | —                                                                           | Stable |
+| `Checkbox`               | Forms & Inputs     | `checkbox`                 | —                                                                           | Stable |
+| `CodeEditor`             | Forms & Inputs     | —                          | Monaco editor, theme-aware                                                  | Stable |
+| `Combobox`               | Forms & Inputs     | `command`                  | Searchable select                                                           | Stable |
+| `Field`                  | Forms & Inputs     | —                          | Label + input + error wrapper                                               | Stable |
+| `Input`                  | Forms & Inputs     | `input`                    | —                                                                           | Stable |
+| `InputGroup`             | Forms & Inputs     | —                          | Leading/trailing adornments                                                 | Stable |
+| `Label`                  | Forms & Inputs     | `label`                    | —                                                                           | Stable |
+| `RadioGroup`             | Forms & Inputs     | `radio-group`              | —                                                                           | Stable |
+| `Select`                 | Forms & Inputs     | `select`                   | —                                                                           | Stable |
+| `Slider`                 | Forms & Inputs     | `slider`                   | —                                                                           | Stable |
+| `Switch`                 | Forms & Inputs     | `switch`                   | —                                                                           | Stable |
+| `Textarea`               | Forms & Inputs     | `textarea`                 | —                                                                           | Stable |
+| `Breadcrumb`             | Navigation & Menus | `breadcrumb`               | —                                                                           | Stable |
+| `Command`                | Navigation & Menus | `command`                  | Command palette / search                                                    | Stable |
+| `ContextMenu`            | Navigation & Menus | `context-menu`             | —                                                                           | Stable |
+| `DropdownMenu`           | Navigation & Menus | `dropdown-menu`            | —                                                                           | Stable |
+| `Menubar`                | Navigation & Menus | `menubar`                  | —                                                                           | Stable |
+| `NavigationMenu`         | Navigation & Menus | `navigation-menu`          | —                                                                           | Stable |
+| `Sidebar`                | Navigation & Menus | `sidebar`                  | App-level sidebar pattern                                                   | Stable |
+| `Tabs`                   | Navigation & Menus | `tabs`                     | —                                                                           | Stable |
+| `Accordion`              | Layout & Structure | `accordion`                | —                                                                           | Stable |
+| `AspectRatio`            | Layout & Structure | `aspect-ratio`             | —                                                                           | Stable |
+| `Card`                   | Layout & Structure | `card`                     | —                                                                           | Stable |
+| `Collapsible`            | Layout & Structure | `collapsible`              | —                                                                           | Stable |
+| `Resizable`              | Layout & Structure | `resizable`                | —                                                                           | Stable |
+| `ScrollArea`             | Layout & Structure | `scroll-area`              | —                                                                           | Stable |
+| `Separator`              | Layout & Structure | `separator`                | —                                                                           | Stable |
+| `AlertDialog`            | Overlays           | `alert-dialog`             | —                                                                           | Stable |
+| `Dialog`                 | Overlays           | `dialog`                   | —                                                                           | Stable |
+| `HoverCard`              | Overlays           | `hover-card`               | —                                                                           | Stable |
+| `Popover`                | Overlays           | `popover`                  | —                                                                           | Stable |
+| `Sheet`                  | Overlays           | `sheet`                    | —                                                                           | Stable |
+| `Tooltip`                | Overlays           | `tooltip`                  | —                                                                           | Stable |
+| `Alert`                  | Feedback & Status  | `alert`                    | —                                                                           | Stable |
+| `Banner`                 | Feedback & Status  | —                          | Full-width dismissible page-level banner                                    | Stable |
+| `Progress`               | Feedback & Status  | `progress`                 | Determinate + indeterminate progress bar                                    | Stable |
+| `Skeleton`               | Feedback & Status  | `skeleton`                 | —                                                                           | Stable |
+| `Sonner`                 | Feedback & Status  | `sonner`                   | Toast notifications                                                         | Stable |
+| `Spinner`                | Feedback & Status  | —                          | Loading indicator                                                           | Stable |
+| `Avatar`                 | Data Display       | `avatar`                   | —                                                                           | Stable |
+| `Badge`                  | Data Display       | `badge`                    | —                                                                           | Stable |
+| `Carousel`               | Data Display       | `carousel`                 | —                                                                           | Stable |
+| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter                          | Stable |
+| `DataTable`              | Data Display       | —                          | TanStack Table v9 on the tesseract-tables engine, pagination, column toggle | In Dev |
+| `Item`                   | Data Display       | —                          | Generic list/menu item                                                      | Stable |
+| `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                                                 | Stable |
+| `Snippet`                | Data Display       | —                          | Copy-to-clipboard command box, built on InputGroup                          | Stable |
+| `Table`                  | Data Display       | `table`                    | —                                                                           | Stable |
+| `TetraScienceIcon`       | Data Display       | —                          | Brand icon component                                                        | Stable |
+| `Text`                   | Data Display       | —                          | Preset type scale, `as` + `variant` independent                             | Beta   |
+| `Tree`                   | Data Display       | —                          | WAI-ARIA tree view, roving focus, typeahead, `*`, guides                    | Beta   |
+| `AppLayout`              | Composed           | —                          | Full app shell with sidebar                                                 | Stable |
+| `AppHeader`              | Composed           | —                          | Top nav with avatar/actions                                                 | Stable |
+| `Main`                   | Composed           | —                          | Main content area with navbar, sidebar, tab bar                             | Stable |
+| `Navbar`                 | Composed           | —                          | Secondary nav bar                                                           | Stable |
+| `ProcessFlow`            | Composed           | —                          | Controlled multi-step workflow visualizer                                   | Stable |
+| `Sidebar` (composed)     | Composed           | —                          | App sidebar with navigation sections                                        | Stable |
+| `LaunchContent`          | Composed           | —                          | Launch/welcome content panel                                                | Stable |
+| `ProtocolConfiguration`  | Composed           | —                          | Protocol config form                                                        | Stable |
+| `ProtocolYamlCard`       | Composed           | —                          | YAML protocol display card                                                  | Stable |
+| `AssistantModal`         | Composed           | `dialog`                   | AI assistant chat modal                                                     | Beta   |
+| `CodeScriptEditorButton` | Composed           | —                          | Button that opens code/script editor                                        | Stable |
+| `PythonEditorModal`      | Composed           | `dialog` + CodeEditor      | Python script editor                                                        | Stable |
+| `TdpSearch`              | Composed           | `command`                  | TetraScience data platform search                                           | Stable |
+| `TdpLink`                | Composed           | —                          | TDP-aware link component                                                    | Stable |
+| `TopBar`                 | Composed           | —                          | Sticky 3-slot header (left/center/right)                                    | Stable |
+| `UserMenu`               | Composed           | `avatar` + `dropdown-menu` | Avatar + account dropdown                                                   | Stable |
+| `PageHeader`             | Composed           | —                          | Page title + subtitle + trailing action slot                                | Beta   |
+| `AppShellSimple`         | Composed           | —                          | Top bar + tri-state side nav; lighter than DataAppShell                     | Beta   |
+| `PlateMapEditor`         | Composed           | `card` + `table`           | Plate-map editing surface (form + grid + manifest)                          | Stable |
+| `PlateMapForm`           | Composed           | —                          | Card-agnostic well-metadata form panel                                      | Stable |
+| `PlateMapGrid`           | Composed           | —                          | Card-agnostic plate grid panel (toolbar + hover + grid)                     | Stable |
+| `PlateMapManifest`       | Composed           | `table`                    | Card-agnostic sample-manifest panel                                         | Stable |
+| `PlatePaintGrid`         | Composed           | —                          | Drag-to-select SVG well grid                                                | Stable |
+| `WellMetadataForm`       | Composed           | —                          | Staged-value field form driving Apply/Clear                                 | Stable |
+| `WellManifestTable`      | Composed           | `table` + `data-table`     | Per-well table with filter, group-by, fill-down                             | Stable |
+| `WellLegend`             | Composed           | `card`                     | Colour-swatch legend for plate categories                                   | Stable |
+| `PlateMapPlateSelector`  | Composed           | `select` + `tabs`          | Plate chooser (dropdown or tabs variant)                                    | Stable |
+| `PlateMapActionsMenu`    | Composed           | `dropdown-menu`            | CSV/template import + export menu                                           | Stable |
+| `AreaPlot`               | Chart              | —                          | Plotly area chart                                                           | Stable |
+| `BarChart`               | Chart              | —                          | Plotly bar chart (grouped/stacked)                                          | Stable |
+| `LinePlot`               | Chart              | —                          | Plotly line chart                                                           | Stable |
+| `ScatterPlot`            | Chart              | —                          | Plotly scatter (marker symbols, stacked variant)                            | Stable |
+| `Histogram`              | Chart              | —                          | Plotly histogram                                                            | Stable |
+| `PieChart`               | Chart              | —                          | Plotly pie                                                                  | Stable |
+| `BoxPlot`                | Chart              | —                          | Plotly box plot                                                             | Stable |
+| `Chromatogram`           | Chart              | —                          | HPLC chromatogram with peak detection                                       | Stable |
+| `StackedChromatogram`    | Chart              | —                          | Stacked/overlaid chromatogram runs                                          | Stable |
+| `Electropherogram`       | Chart              | —                          | Sequencing trace viewer (A/T/G/C base peaks)                                | Stable |
+| `PlateMap`               | Chart              | —                          | 96/384-well plate visualization + generic heatmap                           | Stable |
+| `ScatterPlotInteractive` | Chart              | —                          | Zoomable scatter with selection                                             | Stable |
 
 ---
 

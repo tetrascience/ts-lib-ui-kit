@@ -140,10 +140,17 @@ export function VizChart({
   // While filling, the chart is out of flow and the wrapper measures the parent alone. When that
   // comes to nothing, the chart goes back in flow and Viz draws at its default height.
   const [parentHasHeight, setParentHasHeight] = useState(true);
+  const flowRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    // A stated height resets the answer, so the next omitted one is measured out of flow again.
-    setParentHasHeight(height !== undefined || (wrapperRef.current?.clientHeight ?? 0) > 0);
-  }, [height, wrapperRef]);
+    const given = wrapperRef.current?.clientHeight ?? 0;
+    // Checked again on every resize, for a parent that opens after mount. It settles: in flow, the
+    // wrapper differs from the chart only when the parent sets its height, and that height then holds.
+    setParentHasHeight((filling) => {
+      if (height !== undefined) return true;
+      if (filling) return given > 0;
+      return given > 0 && Math.abs(given - (flowRef.current?.offsetHeight ?? given)) > 1;
+    });
+  }, [height, wrapperRef, measured]);
   const fillsParent = height === undefined && parentHasHeight;
 
   // Viz reads the spec height as the plot's, and draws the headline and legend on top of it. The
@@ -212,10 +219,10 @@ export function VizChart({
     <div
       ref={wrapperRef}
       data-ts-chart-box=""
-      style={{ width: width ?? "100%", height: height ?? (parentHasHeight ? "100%" : undefined) }}
+      style={{ width: width ?? "100%", height: height ?? "100%" }}
       className="relative min-h-0 min-w-0"
     >
-      <div className={fillsParent ? "absolute inset-0" : undefined}>
+      <div ref={flowRef} className={fillsParent ? "absolute inset-0" : undefined}>
         <div
           ref={figureRef}
           data-ts-chart-plot=""

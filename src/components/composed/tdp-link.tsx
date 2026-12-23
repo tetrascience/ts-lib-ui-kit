@@ -5,6 +5,7 @@ import { buildTdpUrl, getTdpBaseUrlFromReferrer, navigateToTdpUrl } from "./tdp-
 import type { TdpNavigationOptions } from "./tdp-url";
 
 import { withRef } from "@/lib/react18-compat";
+import { cn } from "@/lib/utils";
 
 export interface TdpNavigationContextValue {
   /** The resolved TDP base URL (origin + org path prefix), or null if not resolved */
@@ -215,7 +216,10 @@ const TDPLink: React.FC<TDPLinkProps> = ({
       target={navigationOptions.newTab ? "_blank" : undefined}
       rel={navigationOptions.newTab ? "noopener noreferrer" : undefined}
       onClick={handleClick}
-      className={`text-primary underline-offset-2 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:rounded-[2px] ${className ?? ""}`}
+      className={cn(
+        "text-primary underline-offset-2 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:rounded-[2px]",
+        className,
+      )}
       style={{ outlineColor: "var(--border)" }}
       {...rest}
     >

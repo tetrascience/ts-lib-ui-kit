@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion";
 
@@ -148,5 +148,60 @@ export const Bounded: Story = {
   },
   parameters: {
     zephyr: { testCaseId: "SW-T5916" },
+  },
+};
+
+export const LeadingIcon: Story = {
+  render: () => (
+    <Accordion type="single" collapsible className="w-[420px]">
+      <AccordionItem value="filters">
+        <AccordionTrigger iconPosition="start" align="center">
+          <span className="text-lg">Filters</span>
+        </AccordionTrigger>
+        <AccordionContent>Narrow the results by instrument, status and date range.</AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="columns">
+        <AccordionTrigger iconPosition="start" align="center" className="gap-4">
+          <span className="text-lg">Columns</span>
+        </AccordionTrigger>
+        <AccordionContent>Choose which columns the table shows.</AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  ),
+  parameters: {
+    zephyr: { testCaseId: "" },
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const filters = canvas.getByRole("button", { name: "Filters" });
+    const columns = canvas.getByRole("button", { name: "Columns" });
+
+    const expectLeadingAndCentred = (trigger: HTMLElement) => {
+      const label = trigger.querySelector("span")!.getBoundingClientRect();
+      const icons = [...trigger.querySelectorAll('[data-slot="accordion-trigger-icon"]')]
+        .map((icon) => icon.getBoundingClientRect())
+        .filter((rect) => rect.width > 0);
+      expect(icons).toHaveLength(1);
+      const [icon] = icons;
+      expect(icon.right).toBeLessThanOrEqual(label.left);
+      expect(Math.abs((icon.top + icon.bottom) / 2 - (label.top + label.bottom) / 2)).toBeLessThanOrEqual(1);
+    };
+
+    await step("Collapsed: the chevron leads the label and is vertically centred", async () => {
+      expect(filters).toHaveAttribute("aria-expanded", "false");
+      expectLeadingAndCentred(filters);
+      expectLeadingAndCentred(columns);
+    });
+
+    await step("Expanded: the chevron still leads the label and is vertically centred", async () => {
+      await userEvent.click(filters);
+      expect(filters).toHaveAttribute("aria-expanded", "true");
+      expectLeadingAndCentred(filters);
+    });
+
+    await step("A consumer className overrides the prop's gap", async () => {
+      expect(getComputedStyle(filters).columnGap).toBe("6px");
+      expect(getComputedStyle(columns).columnGap).toBe("16px");
+    });
   },
 };

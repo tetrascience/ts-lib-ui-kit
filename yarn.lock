@@ -8252,6 +8252,7 @@ __metadata:
     "@tanstack/store": "npm:^0.11.3"
     "@tetrascience-npm/request": "npm:0.4.0"
     "@tetrascience-npm/ts-connectors-sdk": "npm:^3.2.0"
+    "@tetrascience-npm/ts-lib-tesseract-tables": "npm:0.1.1"
     "@tetrascience-npm/ts-lib-viz": "npm:0.1.6"
     "@types/eslint-plugin-jsx-a11y": "npm:^6"
     "@types/jsdom": "npm:^27"
@@ -8380,6 +8381,32 @@ __metadata:
     "@aws-sdk/lib-storage": ">=3.0.0 <4.0.0"
     axios: ">=1.5.0 <2.0.0"
   checksum: 10c0/5642835b55a01eec9a8d7f6c1b1be20c26c7b044da497d43dadf770cf90e724235384df39ab510af79170cb97fa5059edb4c778e606cc88d85498081e6584861
+  languageName: node
+  linkType: hard
+
+"@tetrascience-npm/ts-lib-tesseract-tables@npm:0.1.1":
+  version: 0.1.1
+  resolution: "@tetrascience-npm/ts-lib-tesseract-tables@npm:0.1.1"
+  peerDependencies:
+    "@tanstack/react-table": ^8.21.0
+    "@tanstack/react-virtual": ^3.14.0
+    "@tanstack/table-core": ^9.2.0
+    "@tetrascience-npm/tetrascience-react-ui": ^1.0.0
+    "@tetrascience-npm/ts-lib-viz": ^0.1.5
+    ag-grid-community: ^36.0.0
+    lucide-react: ">=0.577.0"
+    react: ^19.2.0
+    react-dom: ^19.2.0
+  peerDependenciesMeta:
+    "@tanstack/react-table":
+      optional: true
+    "@tanstack/react-virtual":
+      optional: true
+    "@tanstack/table-core":
+      optional: true
+    ag-grid-community:
+      optional: true
+  checksum: 10c0/d73ebed7933ac3d3c9a7af0a47ce44089df7636682f0718e73e2b9d92071fef625362315dc0d506727e1e634f8f12b66b42c8f5ad1b9e2e1ac07842eae68db34
   languageName: node
   linkType: hard
 

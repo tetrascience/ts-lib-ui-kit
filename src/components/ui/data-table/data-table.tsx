@@ -30,6 +30,7 @@ import {
   type ReactTable,
   type Row,
   type RowData,
+  type RowSelectionState,
   type SortingState,
   type TableFeatures,
   columnOrderingFeature,
@@ -55,6 +56,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import { ALL_ROWS, engineSupports, splitFilters, useEngineTable } from "./data-table-engine";
 import { DataTablePagination } from "./data-table-pagination";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -82,6 +84,11 @@ declare module "@tanstack/react-table" {
  * `useDataTable().table` can use exactly these: column order, size and
  * visibility, and row pagination, selection and sorting. Every built-in sort
  * function is registered, so `sortFn` accepts each of their names.
+ *
+ * These are the features of the DataTable's public types, and of a table the
+ * engine does not answer (see `engineSupports` in `data-table-engine.ts`). A
+ * table on the engine registers the same features with the engine's source in
+ * place of the two row models, and its instance answers the same APIs.
  *
  * Defined once at module scope: `useTable` needs a stable `features` object.
  */
@@ -533,6 +540,9 @@ function deriveAccessorConfig(columns: readonly object[]): { columnId: string }[
     .filter((col) => "accessorKey" in col)
     .map((col) => ({ columnId: String((col as { accessorKey: unknown }).accessorKey) }));
 }
+
+/** Stands in for `data` on the table that is not drawing. */
+const NO_ROWS: never[] = [];
 
 function applyClientFilters<TData extends RowData>(data: TData[], filters: FilterCondition[]): TData[] {
   const active = filters.filter(
@@ -1018,6 +1028,7 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
   truncate = true,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [internalColumnVisibility, setInternalColumnVisibility] = React.useState<ColumnVisibilityState>({});
   const [internalColumnOrder, setInternalColumnOrder] = React.useState<ColumnOrderState>([]);
   const [internalColumnLabels, setInternalColumnLabels] = React.useState<Record<string, string>>({});
@@ -1074,11 +1085,6 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     [groupConfig, columns],
   );
 
-  const filteredData = React.useMemo(
-    (): TData[] => (!enableFiltering || manualFiltering ? data : applyClientFilters(data, filters)),
-    [data, filters, enableFiltering, manualFiltering],
-  );
-
   const handleColumnOrderChange = React.useCallback(
     (updater: ColumnOrderState | ((prev: ColumnOrderState) => ColumnOrderState)) => {
       const next = typeof updater === "function" ? updater(columnOrder) : updater;
@@ -1087,27 +1093,76 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     [columnOrder, onColumnOrderChange],
   );
 
-  const table = useTable({
-    features: dataTableFeatures,
-    data: filteredData,
+  const filtersData = enableFiltering && !manualFiltering;
+
+  // The engine answers the filter rows it reads as the kit does. Any other row
+  // is applied to `data` first, so the engine holds only rows that pass it.
+  const engineFilters = React.useMemo(
+    () => splitFilters(data, columns, filtersData ? filters : NO_ROWS),
+    [data, columns, filters, filtersData],
+  );
+  const engineData = React.useMemo(
+    (): TData[] => (engineFilters.rest.length > 0 ? applyClientFilters(data, engineFilters.rest) : data),
+    [data, engineFilters],
+  );
+
+  // The engine draws a page as a window of rows over its sorted, filtered order.
+  const rowWindow = React.useMemo(
+    () =>
+      enablePagination ? { start: pagination.pageIndex * pagination.pageSize, size: pagination.pageSize } : ALL_ROWS,
+    [enablePagination, pagination.pageIndex, pagination.pageSize],
+  );
+
+  const tableState = {
+    ...(enableSorting ? { sorting } : {}),
+    ...(enableColumnVisibility ? { columnVisibility } : {}),
+    ...(columnOrder.length > 0 ? { columnOrder } : {}),
+    ...(enablePagination ? { pagination } : {}),
+    // Kept here rather than in either table, so ticked rows outlive a switch
+    // between the two.
+    rowSelection,
+  };
+  const tableOptions = {
     // v9 column definitions are invariant in their value type and the table
     // options take the `unknown` form, so the caller's `TValue` is widened here.
     columns: columns as readonly DataTableColumnDef<TData>[],
     getRowId,
-    state: {
-      ...(enableSorting ? { sorting } : {}),
-      ...(enableColumnVisibility ? { columnVisibility } : {}),
-      ...(columnOrder.length > 0 ? { columnOrder } : {}),
-      ...(enablePagination ? { pagination } : {}),
-    },
     onSortingChange: enableSorting ? setSorting : undefined,
     onPaginationChange: handlePaginationChange,
     onColumnVisibilityChange: handleVisibilityChange,
     onColumnOrderChange: handleColumnOrderChange,
-    // The paginated row model is always registered, so without pagination the
-    // table must be told not to slice rows into its default page of ten.
+    onRowSelectionChange: setRowSelection,
+    // Without pagination the table must not slice rows into its default page
+    // of ten, and a new sort has no page to go back to.
     manualPagination: !enablePagination,
+  };
+
+  // TanStack v9 in manual mode: the engine sorts and filters, and select-all
+  // reads the engine's matching rows.
+  const engineTable = useEngineTable<DataTableInstance<TData>>({ ...tableOptions, data: engineData }, tableState, {
+    rowWindow,
+    enginePredicates: engineFilters.predicates,
   });
+
+  // The engine refuses a few column set-ups, such as a custom `sortFn`. Those
+  // tables stay on TanStack's own row models, as before the engine.
+  const onEngine = engineSupports(engineTable);
+
+  const tanstackData = React.useMemo((): TData[] => {
+    if (onEngine) return NO_ROWS;
+    return filtersData ? applyClientFilters(data, filters) : data;
+  }, [onEngine, data, filters, filtersData]);
+
+  const tanstackTable = useTable({
+    ...tableOptions,
+    features: dataTableFeatures,
+    data: tanstackData,
+    state: tableState,
+  });
+
+  // Both tables answer the APIs of `DataTableFeatures`; the engine's has its
+  // source's as well, which the public type leaves out.
+  const table = onEngine ? engineTable : tanstackTable;
 
   const setColumnLabel = React.useCallback(
     (columnId: string, label: string) => {

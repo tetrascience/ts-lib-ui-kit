@@ -1,0 +1,534 @@
+import * as React from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { applyFilterCondition, DataTable, useDataTable } from "./data-table";
+import { splitFilters } from "./data-table-engine";
+import { DataTablePagination } from "./data-table-pagination";
+
+import type {
+  DataTableColumnDef,
+  DataTableInstance,
+  DataTableProps,
+  FilterCondition,
+  FilterOperator,
+} from "./data-table";
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  flushSync(() => root.unmount());
+  container.remove();
+});
+
+interface Sample {
+  id: string;
+  name: string;
+  site: string | null;
+  score: number | null;
+  active: boolean;
+}
+
+const samples: Sample[] = [
+  { id: "s1", name: "Sample 10", site: "Boston", score: 42, active: true },
+  { id: "s2", name: "sample 2", site: "  boston  ", score: 7.5, active: false },
+  { id: "s3", name: "Sample 1", site: null, score: null, active: true },
+  { id: "s4", name: "Control (A+B)", site: "Cambridge", score: -3, active: false },
+  { id: "s5", name: "control [x]", site: "", score: 100, active: true },
+  { id: "s6", name: "Blank", site: "New Boston", score: 42, active: false },
+  { id: "s7", name: "Élan", site: "Bost", score: 0, active: true },
+];
+
+const columns: DataTableColumnDef<Sample>[] = [
+  { accessorKey: "name", header: "Name" },
+  { accessorKey: "site", header: "Site" },
+  { accessorKey: "score", header: "Score" },
+  { accessorKey: "active", header: "Active" },
+];
+
+const getRowId = (sample: Sample) => sample.id;
+
+/** Hands the test the table instance, as an app reads it through `useDataTable`. */
+let table: DataTableInstance<Sample>;
+function Probe() {
+  table = useDataTable<Sample>().table;
+  return null;
+}
+
+function renderTable(props: Partial<DataTableProps<Sample>> = {}) {
+  const { children, ...rest } = props;
+  flushSync(() =>
+    root.render(
+      <DataTable columns={columns} data={samples} getRowId={getRowId} {...rest}>
+        <Probe />
+        {children}
+      </DataTable>,
+    ),
+  );
+}
+
+/** Runs a table update and flushes the page reset the engine schedules after a new sort or filter. */
+async function act(update: () => void) {
+  flushSync(update);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flushSync(() => {});
+}
+
+const shownIds = () => table.getRowModel().rows.map((row) => row.id);
+const shownNames = () => [...container.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td")?.textContent);
+const idsOf = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
+
+/** Whether the table drawing is the engine's: its instance carries the engine's source. */
+const onEngine = () => "getSource" in table;
+
+/** The predicates the engine is filtering by. */
+const enginePredicates = () =>
+  (table.store.state as unknown as { enginePredicates: readonly unknown[] }).enginePredicates;
+
+const condition = (columnId: string, operator: FilterOperator, value = ""): FilterCondition => ({
+  id: `${columnId}-${operator}-${value}`,
+  columnId,
+  operator,
+  value,
+});
+
+/** The rows the kit's own filter rules pass: the answer the engine has to give. */
+function expectedIds(filters: FilterCondition[]) {
+  return samples
+    .filter((sample) =>
+      filters.every((filter) =>
+        applyFilterCondition(
+          String((sample as unknown as Record<string, unknown>)[filter.columnId] ?? ""),
+          filter.operator,
+          filter.value,
+        ),
+      ),
+    )
+    .map((sample) => sample.id);
+}
+
+// ---------------------------------------------------------------------------
+// The engine path
+// ---------------------------------------------------------------------------
+
+describe("DataTable on the engine", () => {
+  it("runs the table in manual mode on the engine's source", () => {
+    renderTable({ enableSorting: true });
+    expect(onEngine()).toBe(true);
+    expect(table.options.manualSorting).toBe(true);
+    expect(shownIds()).toEqual(samples.map((sample) => sample.id));
+  });
+
+  it("draws and sorts where the User Timing API is missing, as in Jest's jsdom", async () => {
+    const measure = Object.getOwnPropertyDescriptor(performance, "measure");
+    Object.defineProperty(performance, "measure", { value: undefined, configurable: true, writable: true });
+    try {
+      renderTable({ enableSorting: true });
+      await act(() => table.setSorting([{ id: "score", desc: true }]));
+      expect(shownIds()[0]).toBe("s5");
+    } finally {
+      if (measure) Object.defineProperty(performance, "measure", measure);
+      else Reflect.deleteProperty(performance, "measure");
+    }
+  });
+
+  it("sorts numbers numerically with empty values last in both directions", async () => {
+    renderTable({ enableSorting: true });
+    await act(() => table.setSorting([{ id: "score", desc: false }]));
+    expect(shownIds()).toEqual(["s4", "s7", "s2", "s1", "s6", "s5", "s3"]);
+    await act(() => table.setSorting([{ id: "score", desc: true }]));
+    expect(shownIds()).toEqual(["s5", "s1", "s6", "s2", "s7", "s4", "s3"]);
+  });
+
+  it("sorts text in natural order, ignoring case", async () => {
+    renderTable({ enableSorting: true });
+    await act(() => table.setSorting([{ id: "name", desc: false }]));
+    const names = shownNames();
+    expect(names.indexOf("Sample 1")).toBeLessThan(names.indexOf("sample 2"));
+    expect(names.indexOf("sample 2")).toBeLessThan(names.indexOf("Sample 10"));
+    expect(names.indexOf("Blank")).toBeLessThan(names.indexOf("Control (A+B)"));
+  });
+
+  it("breaks ties with the second sort", async () => {
+    renderTable({ enableSorting: true });
+    await act(() =>
+      table.setSorting([
+        { id: "score", desc: true },
+        { id: "name", desc: false },
+      ]),
+    );
+    expect(shownIds().slice(1, 3)).toEqual(["s6", "s1"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Filtering
+// ---------------------------------------------------------------------------
+
+describe("DataTable filters on the engine", () => {
+  const operators: FilterOperator[] = [
+    "contains",
+    "equals",
+    "not_equals",
+    "starts_with",
+    "ends_with",
+    "is_empty",
+    "is_not_empty",
+  ];
+  const values: Record<string, string[]> = {
+    name: ["sample", "SAMPLE 1", " sample 2 ", "(a+b)", "[x]", "control", "é", "zzz"],
+    site: ["boston", "Bost", " BOSTON ", "new", "cambridge", "on"],
+    score: ["42", "7.5", "-3", "0", "4", "100"],
+    active: ["true", "false", "TRUE", "e"],
+  };
+
+  for (const [columnId, columnValues] of Object.entries(values)) {
+    for (const operator of operators) {
+      it(`answers ${operator} on ${columnId} as the kit's filter rules do`, () => {
+        for (const value of operator.startsWith("is_") ? [""] : columnValues) {
+          const filters = [condition(columnId, operator, value)];
+          renderTable({ enableFiltering: true, filters });
+          expect(onEngine()).toBe(true);
+          expect(enginePredicates()).toHaveLength(1);
+          expect(shownIds(), `${operator} "${value}"`).toEqual(expectedIds(filters));
+        }
+      });
+    }
+  }
+
+  it("combines several filter rows, two of them on one column", () => {
+    const filters = [
+      condition("site", "contains", "bost"),
+      condition("site", "not_equals", "boston"),
+      condition("active", "equals", "true"),
+    ];
+    renderTable({ enableFiltering: true, filters });
+    expect(enginePredicates()).toHaveLength(3);
+    expect(shownIds()).toEqual(expectedIds(filters));
+    expect(shownIds()).toEqual(["s7"]);
+  });
+
+  it("ignores a filter row with no value", () => {
+    renderTable({ enableFiltering: true, filters: [condition("name", "contains", "  ")] });
+    expect(enginePredicates()).toHaveLength(0);
+    expect(shownIds()).toHaveLength(samples.length);
+  });
+
+  it("does not filter when manualFiltering is set", () => {
+    renderTable({ enableFiltering: true, manualFiltering: true, filters: [condition("name", "contains", "sample")] });
+    expect(enginePredicates()).toHaveLength(0);
+    expect(shownIds()).toHaveLength(samples.length);
+  });
+
+  it("filters a column of mixed types before the engine, by the same rules", () => {
+    interface Reading {
+      id: string;
+      value: number | string;
+      taken: Date;
+    }
+    const readings: Reading[] = [
+      { id: "r1", value: 12, taken: new Date("2026-01-02T00:00:00Z") },
+      { id: "r2", value: "N/A", taken: new Date("2026-02-03T00:00:00Z") },
+      { id: "r3", value: 120, taken: new Date("2026-01-04T00:00:00Z") },
+    ];
+    const readingColumns: DataTableColumnDef<Reading>[] = [{ accessorKey: "value" }, { accessorKey: "taken" }];
+    const mixed = [{ id: "f1", columnId: "value", operator: "contains" as const, value: "12" }];
+    expect(splitFilters(readings, readingColumns, mixed)).toEqual({ predicates: [], rest: mixed });
+    const dates = [{ id: "f2", columnId: "taken", operator: "contains" as const, value: "Jan" }];
+    expect(splitFilters(readings, readingColumns, dates).rest).toEqual(dates);
+
+    let readingTable: DataTableInstance<Reading> | undefined;
+    function ReadingProbe() {
+      readingTable = useDataTable<Reading>().table;
+      return null;
+    }
+    flushSync(() =>
+      root.render(
+        <DataTable columns={readingColumns} data={readings} enableFiltering filters={mixed}>
+          <ReadingProbe />
+        </DataTable>,
+      ),
+    );
+    expect(readingTable!.getRowModel().rows.map((row) => row.original.id)).toEqual(["r1", "r3"]);
+  });
+
+  it("filters on a key no column stores before the engine", () => {
+    const filters = [condition("id", "equals", "s4")];
+    expect(splitFilters(samples, columns, filters).rest).toEqual(filters);
+    renderTable({ enableFiltering: true, filters });
+    expect(shownIds()).toEqual(["s4"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Select-all
+// ---------------------------------------------------------------------------
+
+describe("DataTable select-all on the engine", () => {
+  const filters = [condition("site", "contains", "bost")];
+  const matching = ["s1", "s2", "s6", "s7"];
+
+  it("selects every row the filter shows, on every page, and no other", async () => {
+    renderTable({ enableFiltering: true, filters, enablePagination: true, defaultPageSize: 2 });
+    expect(shownIds()).toEqual(["s1", "s2"]);
+
+    await act(() => table.toggleAllRowsSelected(true));
+    expect(Object.keys(table.store.state.rowSelection)).toEqual(matching);
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(matching);
+    expect(idsOf(table.getFilteredSelectedRowModel().rows)).toEqual(matching);
+    expect(table.getIsAllRowsSelected()).toBe(true);
+    expect(container.querySelectorAll("tbody tr[data-state='selected']")).toHaveLength(2);
+  });
+
+  it("keeps the selection to those rows once the filter is cleared", async () => {
+    renderTable({ enableFiltering: true, filters });
+    await act(() => table.toggleAllRowsSelected(true));
+
+    renderTable({ enableFiltering: true, filters: [] });
+    expect(shownIds()).toHaveLength(samples.length);
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(matching);
+    expect(table.getIsAllRowsSelected()).toBe(false);
+    expect(table.getIsSomeRowsSelected()).toBe(true);
+  });
+
+  it("clears only the rows the filter shows", async () => {
+    renderTable({ enableFiltering: true, filters: [] });
+    await act(() => table.toggleAllRowsSelected(true));
+    expect(idsOf(table.getSelectedRowModel().rows)).toHaveLength(samples.length);
+
+    renderTable({ enableFiltering: true, filters });
+    await act(() => table.toggleAllRowsSelected(false));
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s3", "s4", "s5"]);
+  });
+
+  it("returns the selected rows in the sorted order through the grouped model", async () => {
+    renderTable({ enableSorting: true, enableFiltering: true, filters });
+    await act(() => table.setSorting([{ id: "score", desc: true }]));
+    await act(() => table.toggleAllRowsSelected(true));
+    expect(idsOf(table.getGroupedSelectedRowModel().rows)).toEqual(shownIds());
+  });
+
+  // UXT-366: a header box that ticks only the page, then offers every row the filter shows.
+  it("ticks only the page, then every row that matches the filter (UXT-366)", async () => {
+    renderTable({ enableFiltering: true, filters, enablePagination: true, defaultPageSize: 2 });
+
+    await act(() => table.toggleAllPageRowsSelected(true));
+    expect(Object.keys(table.store.state.rowSelection)).toEqual(["s1", "s2"]);
+    expect(table.getIsAllPageRowsSelected()).toBe(true);
+    expect(table.getIsAllRowsSelected()).toBe(false);
+    // The count the bar offers: "Select all 4 that match the filter".
+    expect(table.getFilteredRowModel().rows).toHaveLength(matching.length);
+    expect(table.getRowCount()).toBe(matching.length);
+
+    await act(() => table.toggleAllRowsSelected(true));
+    expect(table.getIsAllRowsSelected()).toBe(true);
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(matching);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sort taken from the app
+// ---------------------------------------------------------------------------
+
+describe("DataTable sort set from outside the header (UXT-374)", () => {
+  it("draws a sort an app sets through the table instance, with the header to match", async () => {
+    renderTable({ enableSorting: true });
+    await act(() => table.setSorting([{ id: "score", desc: true }]));
+    expect(shownIds()[0]).toBe("s5");
+    const headers = [...container.querySelectorAll("thead th")];
+    expect(headers.map((th) => th.getAttribute("aria-sort"))).toEqual(["none", "none", "descending", "none"]);
+    expect(table.store.state.sorting).toEqual([{ id: "score", desc: true }]);
+  });
+
+  it("reports a header click through the same state, and re-sorts on a new value", async () => {
+    renderTable({ enableSorting: true });
+    const sortButton = container.querySelectorAll<HTMLButtonElement>("[data-slot='data-table-sort']")[2];
+    await act(() => sortButton.click());
+    expect(table.store.state.sorting).toEqual([{ id: "score", desc: true }]);
+    await act(() => table.setSorting([{ id: "name", desc: true }]));
+    expect(shownNames()[0]).toBe("Sample 10");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Pagination
+// ---------------------------------------------------------------------------
+
+describe("DataTable pagination on the engine", () => {
+  it("builds rows for the page alone and counts pages from the engine's matches", () => {
+    renderTable({ enablePagination: true, defaultPageSize: 3, children: <DataTablePagination /> });
+    expect(shownIds()).toEqual(["s1", "s2", "s3"]);
+    expect(table.getRowCount()).toBe(7);
+    expect(table.getPageCount()).toBe(3);
+    expect(table.getPageOptions()).toEqual([0, 1, 2]);
+    expect(table.getCanNextPage()).toBe(true);
+    expect(table.getCanLastPage()).toBe(true);
+    expect(container.querySelector("[data-slot='data-table-pagination']")).not.toBeNull();
+  });
+
+  it("moves to the last page and stops there", async () => {
+    renderTable({ enablePagination: true, defaultPageSize: 3 });
+    await act(() => table.lastPage());
+    expect(shownIds()).toEqual(["s7"]);
+    expect(table.getCanNextPage()).toBe(false);
+    expect(table.getCanLastPage()).toBe(false);
+  });
+
+  it("counts pages over the filtered rows", () => {
+    renderTable({
+      enablePagination: true,
+      defaultPageSize: 3,
+      enableFiltering: true,
+      filters: [condition("site", "contains", "bost")],
+    });
+    expect(table.getRowCount()).toBe(4);
+    expect(table.getPageCount()).toBe(2);
+  });
+
+  it("goes back to the first page on a new sort", async () => {
+    renderTable({ enableSorting: true, enablePagination: true, defaultPageSize: 3 });
+    await act(() => table.setPageIndex(2));
+    expect(shownIds()).toEqual(["s7"]);
+    await act(() => table.setSorting([{ id: "score", desc: false }]));
+    expect(table.store.state.pagination.pageIndex).toBe(0);
+    expect(shownIds()).toEqual(["s4", "s7", "s2"]);
+  });
+
+  it("goes back to the first page on a new filter", async () => {
+    renderTable({ enablePagination: true, defaultPageSize: 3, enableFiltering: true, filters: [] });
+    await act(() => table.setPageIndex(1));
+    await act(() =>
+      renderTable({
+        enablePagination: true,
+        defaultPageSize: 3,
+        enableFiltering: true,
+        filters: [condition("site", "contains", "bost")],
+      }),
+    );
+    expect(table.store.state.pagination.pageIndex).toBe(0);
+    expect(shownIds()).toEqual(["s1", "s2", "s6"]);
+  });
+
+  it("stays on the page when only the column definitions are new", async () => {
+    renderTable({ enablePagination: true, defaultPageSize: 3 });
+    await act(() => table.setPageIndex(1));
+    await act(() => renderTable({ enablePagination: true, defaultPageSize: 3, columns: [...columns] }));
+    expect(table.store.state.pagination.pageIndex).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Row models
+// ---------------------------------------------------------------------------
+
+describe("DataTable row models on the engine", () => {
+  it("keeps every matching row in the models before the page", async () => {
+    renderTable({
+      enableSorting: true,
+      enablePagination: true,
+      defaultPageSize: 2,
+      enableFiltering: true,
+      filters: [condition("site", "contains", "bost")],
+    });
+    await act(() => table.setSorting([{ id: "score", desc: true }]));
+
+    expect(shownIds()).toEqual(["s1", "s6"]);
+    expect(idsOf(table.getPaginatedRowModel().rows)).toEqual(["s1", "s6"]);
+    expect(idsOf(table.getSortedRowModel().rows)).toEqual(["s1", "s6", "s2", "s7"]);
+    expect(idsOf(table.getPrePaginatedRowModel().rows)).toEqual(["s1", "s6", "s2", "s7"]);
+    expect(idsOf(table.getCoreRowModel().rows)).toEqual(["s1", "s2", "s6", "s7"]);
+    expect(idsOf(table.getFilteredRowModel().rows)).toEqual(["s1", "s2", "s6", "s7"]);
+    expect(idsOf(table.getPreSortedRowModel().rows)).toEqual(["s1", "s2", "s6", "s7"]);
+    expect(table.getSortedRowModel().rowsById.s7.original.name).toBe("Élan");
+    expect(table.getSortedRowModel()).toBe(table.getSortedRowModel());
+  });
+
+  it("hands a row's cells and selection state to a full model's rows", async () => {
+    renderTable();
+    await act(() => table.setRowSelection({ s3: true }));
+    const row = table.getSortedRowModel().rows[2];
+    expect(row.getValue("name")).toBe("Sample 1");
+    expect(row.getIsSelected()).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tables the engine refuses
+// ---------------------------------------------------------------------------
+
+describe("DataTable off the engine", () => {
+  it("sorts with a column's own sort function on TanStack's row models", async () => {
+    const byLength: DataTableColumnDef<Sample>[] = [
+      { accessorKey: "name", header: "Name", sortFn: (a, b) => a.original.name.length - b.original.name.length },
+      { accessorKey: "score", header: "Score" },
+    ];
+    renderTable({ columns: byLength, enableSorting: true });
+    expect(onEngine()).toBe(false);
+    await act(() => table.setSorting([{ id: "name", desc: false }]));
+    expect(shownNames()[0]).toBe("Élan");
+    expect(shownNames().at(-1)).toBe("Control (A+B)");
+  });
+
+  it.each([
+    ["a text sort function on text", { accessorKey: "name", sortFn: "text" }],
+    ["an inverted sort", { accessorKey: "score", invertSorting: true }],
+    ["empty values sorted first", { accessorKey: "score", sortUndefined: "first" }],
+    ["a sortable column of arrays", { id: "tags", accessorFn: (sample: Sample) => [sample.name] }],
+  ] as [string, DataTableColumnDef<Sample>][])("keeps a table with %s on TanStack's row models", (_name, column) => {
+    renderTable({ columns: [column, { accessorKey: "active" }], enableSorting: true });
+    expect(onEngine()).toBe(false);
+    expect(shownIds()).toHaveLength(samples.length);
+  });
+
+  it("keeps a column of arrays on the engine once it cannot sort", () => {
+    const tags: DataTableColumnDef<Sample> = {
+      id: "tags",
+      accessorFn: (sample) => [sample.name],
+      enableSorting: false,
+      cell: ({ row }) => row.original.name,
+    };
+    renderTable({ columns: [tags, { accessorKey: "score" }], enableSorting: true });
+    expect(onEngine()).toBe(true);
+    expect(shownNames()).toHaveLength(samples.length);
+  });
+
+  it("filters and pages as before", async () => {
+    const custom: DataTableColumnDef<Sample>[] = [
+      { accessorKey: "name", sortFn: (a, b) => a.original.name.localeCompare(b.original.name) },
+      { accessorKey: "site" },
+    ];
+    const filters = [condition("site", "contains", "bost")];
+    renderTable({ columns: custom, enableFiltering: true, filters, enablePagination: true, defaultPageSize: 3 });
+    expect(onEngine()).toBe(false);
+    expect(shownIds()).toEqual(["s1", "s2", "s6"]);
+    expect(table.getPageCount()).toBe(2);
+    await act(() => table.toggleAllRowsSelected(true));
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(expectedIds(filters));
+  });
+
+  it("keeps the ticked rows when new columns take the table off the engine", async () => {
+    renderTable({ enableSorting: true });
+    await act(() => table.setRowSelection({ s2: true, s5: true }));
+    expect(onEngine()).toBe(true);
+
+    const custom: DataTableColumnDef<Sample>[] = [
+      { accessorKey: "name", sortFn: (a, b) => a.original.name.localeCompare(b.original.name) },
+    ];
+    renderTable({ columns: custom, enableSorting: true });
+    expect(onEngine()).toBe(false);
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s2", "s5"]);
+    expect(container.querySelectorAll("tbody tr[data-state='selected']")).toHaveLength(2);
+  });
+});

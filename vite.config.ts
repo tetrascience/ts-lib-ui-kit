@@ -54,6 +54,17 @@ export const alias = {
 // `@tanstack/store`, do ship CJS and stay external, which is why they are
 // direct `dependencies`. `@tanstack/react-table` stays a dependency too: the
 // kit's `.d.ts` files import its types.
+//
+// The DataTable's engine, `@tetrascience-npm/ts-lib-tesseract-tables`, is
+// inlined the same way and for the same reason (ESM only, reached through
+// `DataTable`), but by being a `devDependency`: nothing outside
+// `dependencies` and `peerDependencies` is external. It cannot be a
+// `dependency`. Its package declares non-optional peers on React 19, the kit
+// itself, ts-lib-viz and lucide-react, for the grid components of its root
+// entry, and npm would install or enforce those for every consumer, failing a
+// React 18 app's install. The kit imports only its `./tanstack` adapter, which
+// needs `@tanstack/table-core` alone, and none of its types reach the kit's
+// public `.d.ts` files.
 const inlinedNames = new Set(["@tanstack/react-table"]);
 const externalNames = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)].filter(
   (name) => !inlinedNames.has(name),
@@ -94,9 +105,17 @@ function dropVizOsDarkMode(): Plugin {
 }
 
 /**
+ * Every package whose code the library build compiles into `dist/vendor/`: the
+ * ones `inlinedNames` takes out of `dependencies`, what they import that is not
+ * a dependency of the kit, and the DataTable's engine (see the comment above
+ * `inlinedNames`).
+ */
+const INLINED_PACKAGES = ["@tanstack/react-table", "@tanstack/table-core", "@tetrascience-npm/ts-lib-tesseract-tables"];
+
+/**
  * Ships the licence of each inlined dependency (see `inlinedNames`) next to its
- * compiled code in `dist/vendor/`. Their MIT licences require the notice to
- * travel with the copies, and unlike an external dependency these no longer
+ * compiled code in `dist/vendor/`. Their MIT and Apache-2.0 licences require
+ * the notice to travel with the copies, and unlike an external dependency these no longer
  * arrive in the consumer's `node_modules` with their own `LICENSE` file.
  */
 function copyInlinedLicenses(): Plugin {
@@ -109,7 +128,7 @@ function copyInlinedLicenses(): Plugin {
       // inlines nothing and has no licence to ship. In the library build the
       // check below still fails loudly if one inlined package goes missing.
       if (!Object.keys(bundle).some((file) => file.startsWith("vendor/@tanstack/"))) return;
-      for (const name of ["@tanstack/react-table", "@tanstack/table-core"]) {
+      for (const name of INLINED_PACKAGES) {
         const target = path.join(options.dir, "vendor", name);
         if (!fs.existsSync(target)) throw new Error(`${name} was not inlined into ${target}`);
         fs.copyFileSync(path.resolve(__dirname, "node_modules", name, "LICENSE"), path.join(target, "LICENSE"));

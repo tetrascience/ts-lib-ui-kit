@@ -1,7 +1,8 @@
 # Migration Guides
 
 - **[v1.2.x → v1.3.0](#migrating-from-v12x-to-v130)** — next release. `DataTable` runs on TanStack
-  Table v9: column types and the `useDataTable().table` instance change.
+  Table v9: column types and the `useDataTable().table` instance change. Its sort and filter run on
+  the tesseract-tables engine, which orders empty values and text by its own rules.
 - [v1.1.x → v1.2.0](#migrating-from-v11x-to-v120) — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
@@ -14,7 +15,9 @@
 ## Migrating from v1.2.x to v1.3.0
 
 > **Jira:** [UXT-472](https://tetrascience.atlassian.net/browse/UXT-472) (DataTable on TanStack
-> Table v9, keyboard sort, `aria-sort`, `getRowId`)
+> Table v9, keyboard sort, `aria-sort`, `getRowId`) ·
+> [UXT-473](https://tetrascience.atlassian.net/browse/UXT-473) (sort, filter and select-all on the
+> tesseract-tables engine)
 
 `DataTable` moves from TanStack Table v8 to v9. A table that passes plain column objects and data
 renders, sorts, pages, filters and groups as before. The changes below are **breaking** for an app
@@ -33,6 +36,9 @@ that does any of these:
 4. Check each TanStack API you call on a row, column, cell or the table against
    [the registered features](#only-the-registered-tanstack-features-are-available).
 5. Check tests that count the buttons or tab stops in a sortable header.
+6. Check tests and screenshots that pin the order of a sorted column holding empty values, accented
+   text or text that starts with a digit against
+   [the engine's sort order](#sort-and-filter-run-on-the-tesseract-tables-engine).
 
 ### Column and table types
 
@@ -98,6 +104,55 @@ icon, named by the header label. Before, only a mouse could sort.
 - In tests, select the button by role (`getByRole("button", { name: "Name" })`) or by
   `[data-slot="data-table-sort"]`.
 
+### Sort and filter run on the tesseract-tables engine
+
+The DataTable now runs TanStack Table in manual mode. TanStack keeps the sort, page and selection
+state, and the tesseract-tables engine
+([`@tetrascience-npm/ts-lib-tesseract-tables`](https://www.npmjs.com/package/@tetrascience-npm/ts-lib-tesseract-tables))
+sorts and filters the rows from a columnar copy of `data`. No prop, type or export changes. A sort
+of 100,000 rows that took a few hundred milliseconds takes a few tens.
+
+**The sort order differs from TanStack's in three cases.** Plain numbers, dates and unaccented
+letters sort as before.
+
+| Column holds                          | v1.2.x (TanStack)                                 | v1.3.0 (engine)                                         |
+| ------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- |
+| `null` among numbers, booleans, dates | Sorted as if it were `0` or `false`               | Last, ascending and descending                          |
+| `undefined`                           | Last ascending, first descending                  | Last, ascending and descending                          |
+| Text that starts with a digit         | After the letters ascending                       | Before the letters, in number order (`"9"` then `"10"`) |
+| Accented text                         | After `z`                                         | Beside its base letter (`élan` after `eagle`)           |
+| A number column with stray text in it | Compared value by value, with no consistent order | The first value's type decides; the rest sort last      |
+
+**Some tables stay on TanStack's own row models**, and sort exactly as in v1.2.x. The engine sorts by
+its own rules only, so the DataTable keeps a table off it when any column has:
+
+- its own `sortFn` function,
+- a text sort function by name (`"text"`, `"alphanumeric"` or their case-sensitive forms) on a text
+  column,
+- `invertSorting`, or `sortUndefined: "first"`,
+- array or object values and no `enableSorting: false`.
+
+To move such a table onto the engine, drop the option, or set `enableSorting: false` on the column of
+arrays or objects.
+
+**Filtering shows the same rows as before.** The engine answers the `FilterCondition` operators by
+the rules `applyFilterCondition` has always used. A filter on a column of dates, of mixed types, or
+on a key that no column reads is applied before the engine, by the same rules.
+
+**The table instance keeps its row models.** On `useDataTable().table`, `getRowModel()` and
+`getPaginatedRowModel()` hold the rows on screen. `getCoreRowModel()`, `getFilteredRowModel()` and
+`getPreSortedRowModel()` hold every row that passes the filters, in `data` order.
+`getSortedRowModel()` and `getPrePaginatedRowModel()` hold them in sorted order. For a count, prefer
+`table.getRowCount()`: the full models build a row object for every row the first time they are read.
+
+**Select-all follows the filters.** `table.toggleAllRowsSelected()`, `getIsAllRowsSelected()` and the
+selected row models read the engine's matching rows on every page, as they read the filtered rows
+before.
+
+**Keep `data` and `columns` stable between renders**, with `useMemo` or a constant outside the
+component. This was already TanStack's guidance. The engine copies `data` into its own store when
+either one changes identity, so an array literal in the render body now costs a copy on each render.
+
 ### New: `getRowId`
 
 `DataTable` accepts `getRowId`. Without it a row's id is its index, so row selection stays on a
@@ -114,6 +169,8 @@ position. With it, selection follows the record when `data` is re-sorted, filter
   `@tanstack/react-table` at run time. Jest needs no new configuration.
 - `@tanstack/react-table` stays a dependency of the kit, now at `^9.3.6`, because the kit's types
   import it. `@tanstack/react-store` and `@tanstack/store` are new dependencies.
+- The tesseract-tables engine is compiled into `dist/vendor/` the same way and is not a dependency of
+  the kit. Do not install it for the DataTable's sake.
 - An app that imports `@tanstack/react-table` itself resolves its own copy. Keep it on v9 if you
   pass its types to the kit. Under Jest that import needs your own transform for the package, as
   any ES-module-only dependency does.

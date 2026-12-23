@@ -84,6 +84,13 @@ test("DataTable renders and sorts with no TanStack Table package installed", () 
   expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "react-table"))).toBe(false);
   expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "table-core"))).toBe(false);
   expect(fs.existsSync(path.join(pkgDir, "dist", "vendor", "@tanstack", "table-core", "LICENSE"))).toBe(true);
+  // The DataTable's sort and filter engine is ESM only as well and is compiled
+  // in the same way. Its package declares peers a consumer must not be made to
+  // install, so it is not a dependency of the kit at all.
+  const engine = ["@tetrascience-npm", "ts-lib-tesseract-tables"];
+  expect(fs.existsSync(path.join(process.cwd(), "node_modules", ...engine))).toBe(false);
+  expect(fs.existsSync(path.join(pkgDir, "dist", "vendor", ...engine, "LICENSE"))).toBe(true);
+  expect(Object.keys(require(path.join(pkgDir, "package.json")).dependencies)).not.toContain(engine.join("/"));
 
   const { DataTable } = require("@tetrascience-npm/tetrascience-react-ui/ui/data-table");
   const { container } = render(

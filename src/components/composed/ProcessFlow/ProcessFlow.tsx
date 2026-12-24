@@ -353,6 +353,7 @@ function ProcessFlowStepControl({
   if (!onStepSelect) {
     return (
       <div
+        data-slot="process-flow-step-control"
         aria-current={status === "active" ? "step" : undefined}
         aria-disabled={isDisabled || undefined}
         aria-invalid={status === "error" || undefined}
@@ -368,6 +369,7 @@ function ProcessFlowStepControl({
 
   return (
     <button
+      data-slot="process-flow-step-control"
       type="button"
       aria-current={status === "active" ? "step" : undefined}
       aria-invalid={status === "error" || undefined}
@@ -436,6 +438,7 @@ function HorizontalProcessFlow({
         ) : null}
         {resolvedConnections.map((connection, index) => (
           <li
+            data-slot="process-flow-connection"
             key={connection.id}
             aria-hidden="true"
             className={cn(
@@ -513,6 +516,7 @@ function VerticalProcessFlow({
         ) : null}
         {resolvedConnections.map((connection, index) => (
           <li
+            data-slot="process-flow-connection"
             key={connection.id}
             aria-hidden="true"
             className={cn(
@@ -656,6 +660,7 @@ function ProcessFlow({
           >
             {resolvedConnections.map((connection) => (
               <path
+                data-slot="process-flow-connection"
                 key={connection.id}
                 className={cn(
                   "fill-none stroke-2 transition-colors",

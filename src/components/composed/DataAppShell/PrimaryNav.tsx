@@ -251,7 +251,7 @@ function NavItem({ page, variant, active, onSelect }: NavItemProps) {
   );
 
   const iconBox = (
-    <div className={cn(pageIconVariants({ active, variant }))}>
+    <div data-slot="data-app-shell-primary-nav-icon" className={cn(pageIconVariants({ active, variant }))}>
       {iconEl}
       {variant === "rail" && page.badge != null && (
         <Badge className="absolute -top-1 -right-1 h-3.5 min-w-3.5 px-1 text-[9px] leading-none">{page.badge}</Badge>

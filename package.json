@@ -203,6 +203,7 @@
     "build:css:scoped": "tsx scripts/build/build-scoped-css.ts",
     "check:css-leaks": "tsx scripts/build/audit-css-leaks.ts",
     "check:react18-compat": "tsx scripts/build/audit-react18-compat.ts",
+    "check:reduced-motion": "tsx scripts/build/audit-reduced-motion.ts",
     "verify:jest-consumer": "yarn pack --out scripts/verify-jest-consumer/ui-kit.tgz && cd scripts/verify-jest-consumer && npm install && npm test",
     "dev": "yarn storybook",
     "storybook": "storybook dev -p 6006",

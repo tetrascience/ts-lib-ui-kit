@@ -383,6 +383,62 @@ entry mark their shell and any portaled `*Content` surface with the attribute;
 the kit does **not** stamp it on its own portals, because in the global entry that
 would shadow a consumer's `:root` token overrides inside every dialog.
 
+#### Reduced motion: an element that moves carries `data-slot` (UXT-484)
+
+`src/index.tailwind.css` ends with a `@media (prefers-reduced-motion: reduce)`
+block in `@layer ts-ui-kit` that cuts every animation and transition to a
+near-instant single step. Because kit CSS may not claim markup it does not own
+(above), the block selects `[data-slot]` and the kit's animated `ts-`
+utilities, and nothing wider: not `.animate-spin`, not `[data-slot] *`. So:
+
+- **Put `data-slot` on the element that has the `animate-*` or `transition*`
+  class**, including an icon (`<Loader2Icon data-slot="…" className="animate-spin" />`)
+  and an inner `<span>`. A `data-slot` on an ancestor does not count. The one
+  exception is the only child of an `asChild` kit component, which receives the
+  parent's `data-slot` through Radix `Slot`.
+- **Do not push motion onto children with a variant** (`[&_svg]:transition-all`,
+  `*:animate-pulse`). Put the class on the child.
+- **Do not set animation or transition timing in an inline `style`.** Inline
+  styles outrank the block. Use a class, or drop the effect with
+  `motion-reduce:hidden` if it is decoration (the `SpeechInput` rings).
+- **Do not use `animation: none` to honour the setting on anything Radix
+  mounts.** `Presence` waits for `animationend` before unmounting, so the
+  block uses `0.01ms` durations. The same goes for `motion-reduce:animate-none`
+  on overlay content.
+- **Essential motion is replaced, not removed.** `[data-slot].animate-spin`
+  and `ts-spin-pulse` become an opacity pulse (`ts-reduced-motion-pulse`), and
+  `Skeleton` swaps its sweep for the same pulse. A new looping indicator that
+  is not `animate-spin` / `animate-pulse` needs its own line in that block, or
+  it freezes on its first frame.
+- **Motion driven from JavaScript checks the setting itself**:
+  `usePrefersReducedMotion()` in render, `prefersReducedMotion()` in a handler
+  (`src/hooks/use-prefers-reduced-motion.ts`). `MotionConfig reducedMotion="user"`
+  is not enough for `motion/react`: it only stops transform and layout
+  animations, not `height` or `backgroundPosition`. See `Shimmer`, `Queue`,
+  `Carousel` and `Conversation`.
+
+Guards, since axe cannot see motion:
+
+- `yarn check:reduced-motion`
+  ([`scripts/build/audit-reduced-motion.ts`](./scripts/build/audit-reduced-motion.ts);
+  its unit test runs it over `src/`, so `yarn test` fails too) reads every
+  component file and fails on a motion class without `data-slot` on the same
+  JSX element, or behind a child variant. It trusts kit components and
+  components declared in the same file to forward `className` to a `data-slot`
+  element; it does not trust Radix primitives or lucide icons.
+- [`.storybook/motion-audit.ts`](./.storybook/motion-audit.ts) runs after
+  every story in `yarn test:storybook` and fails on any rendered element whose
+  computed style animates or transitions without `data-slot`. This is what
+  catches classes that arrive through a `cva()` table or a helper. Story-only
+  markup opts out with `data-motion-audit="ignore"` (or the `ignoreMotionAudit`
+  decorator); never use that on a kit component.
+- `Foundations/Reduced Motion` (`src/components/ReducedMotion.stories.tsx`)
+  runs with the setting emulated and asserts the behaviour for an overlay, the
+  loading indicators, an accordion, the sidebar and JS-driven motion. A story
+  that needs the setting calls `emulateReducedMotion()` from
+  [`.storybook/reduced-motion.ts`](./.storybook/reduced-motion.ts) in
+  `beforeEach` and at the top of `play`.
+
 ### Key Design Principles
 
 - **Data-dense by default** — sized for scientific dashboards, not marketing pages

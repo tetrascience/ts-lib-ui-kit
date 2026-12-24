@@ -286,7 +286,48 @@ Every component must:
 - Include correct ARIA roles via Radix primitives
 - Maintain visible focus rings (never `outline: none` without a replacement)
 - Work with screen readers (tested with VoiceOver + NVDA)
-- Honor `prefers-reduced-motion` for any animations
+- Honor `prefers-reduced-motion` for any animations (see "Reduced motion" below)
+
+#### Reduced motion
+
+When the user's system asks for reduced motion, the kit stops moving. This is
+built into the stylesheet rather than left to each component, so a component
+gets it by following one rule: **an element that animates or transitions
+carries `data-slot`.**
+
+| Motion                                                           | Under `prefers-reduced-motion: reduce`                                       |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Enter / exit animations (dialogs, popovers, menus, tooltips)     | Finish in one step. Overlays still mount and unmount normally.               |
+| Transitions (hover and focus colours, sidebar and panel widths)  | Apply at once.                                                               |
+| Accordion and collapsible height                                 | Snaps open and shut.                                                         |
+| Spinner (`animate-spin`), `ts-spin-pulse`                        | Rotation is replaced by a slow opacity pulse, so "busy" still reads as busy. |
+| Skeleton                                                         | The shimmer sweep is removed; the placeholder pulses in opacity.             |
+| `animate-pulse` (status dots, chart placeholder)                 | Unchanged: it is opacity only.                                               |
+| `ts-border-pulse`, `ts-border-shimmer`                           | The border holds still, at its resting glow or gradient.                     |
+| `ts-bubble-confirm`, speech-input rings                          | Skipped: decoration around a state that is conveyed elsewhere.               |
+| Text `Shimmer`, `Confirmation` / `Queue` exit, `Carousel` paging | Driven from JavaScript, so each component checks the setting and jumps.      |
+| `Conversation` scroll-to-bottom                                  | Jumps to the newest message instead of springing.                            |
+
+The fallback uses near-zero durations rather than `animation: none`, because
+Radix keeps a closing overlay mounted until `animationend` fires. It lives in
+the `ts-ui-kit` cascade layer, which is declared last: it outranks Tailwind's
+`animate-*` / `transition-*` / `duration-*` utilities without `!important`,
+and a consumer's own unlayered CSS still outranks it.
+
+It does not reach markup the kit did not render. Content a consumer places
+inside a kit component (their own spinner in a `Card`, say) keeps whatever
+motion they gave it, unless it carries `data-slot`, as a locally copied
+shadcn/ui component does.
+
+Charts do not animate: neither the Plotly charts nor the ts-lib-viz ones use
+transitions. Sonner toasts and the Monaco editor honour the setting on their
+own.
+
+For motion a stylesheet cannot reach, use `usePrefersReducedMotion()` (in
+render) or `prefersReducedMotion()` (in an event handler) from
+`src/hooks/use-prefers-reduced-motion.ts`. The `Foundations/Reduced Motion`
+stories show and test the behaviour; the rules for contributors are in
+[`AGENTS.md`](./AGENTS.md) under "Reduced motion".
 
 Some components cannot supply their own accessible name and require one from
 the consumer. `Progress` is the current example: it renders

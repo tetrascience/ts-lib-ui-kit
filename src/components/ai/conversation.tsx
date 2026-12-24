@@ -6,20 +6,27 @@ import type { UIMessage } from "ai";
 import type { ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
+import { prefersReducedMotion, usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
 
-export const Conversation = ({ className, ...props }: ConversationProps) => (
-  <StickToBottom
-    className={cn("relative flex-1 overflow-y-hidden", className)}
-    initial="smooth"
-    resize="smooth"
-    role="log"
-    {...props}
-  />
-);
+export const Conversation = ({ className, initial = "smooth", resize = "smooth", ...props }: ConversationProps) => {
+  // Scrolling to the newest message is a JS spring, out of the stylesheet's
+  // reach: under reduced motion the view jumps instead (UXT-484).
+  const reduceMotion = usePrefersReducedMotion();
+
+  return (
+    <StickToBottom
+      className={cn("relative flex-1 overflow-y-hidden", className)}
+      initial={reduceMotion && initial !== false ? "instant" : initial}
+      resize={reduceMotion ? "instant" : resize}
+      role="log"
+      {...props}
+    />
+  );
+};
 
 export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>;
 
@@ -67,7 +74,7 @@ const ConversationScrollButton = ({ className, ...props }: ConversationScrollBut
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
 
   const handleScrollToBottom = useCallback(() => {
-    scrollToBottom();
+    scrollToBottom(prefersReducedMotion() ? "instant" : undefined);
   }, [scrollToBottom]);
 
   return (

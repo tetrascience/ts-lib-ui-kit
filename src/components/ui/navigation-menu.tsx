@@ -69,6 +69,7 @@ function NavigationMenuTrigger({
     >
       {children}{" "}
       <ChevronDownIcon
+        data-slot="navigation-menu-trigger-icon"
         className="relative top-px ml-1 size-3 transition duration-300 group-data-popup-open/navigation-menu-trigger:rotate-180 group-data-open/navigation-menu-trigger:rotate-180"
         aria-hidden="true"
       />

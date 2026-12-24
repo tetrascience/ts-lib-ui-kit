@@ -55,6 +55,7 @@ function SortableColumnItem({ id, label, visible, onToggle }: SortableColumnItem
       )}
     >
       <button
+        data-slot="table-column-drag-handle"
         type="button"
         aria-label={`Drag to reorder ${label}`}
         className={cn(

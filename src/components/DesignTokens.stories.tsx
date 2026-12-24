@@ -2,6 +2,7 @@ import { Check, Copy, Info } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { expect } from "storybook/test";
 
+import { ignoreMotionAudit } from "../../.storybook/motion-audit";
 import { cn } from "../lib/utils";
 
 import { Alert, AlertDescription } from "./ui/alert";
@@ -434,6 +435,7 @@ function DesignTokensPage() {
 // ---------------------------------------------------------------------------
 
 const meta: Meta = {
+  decorators: [ignoreMotionAudit],
   title: "Foundations/Design Tokens",
   tags: [],
   parameters: {

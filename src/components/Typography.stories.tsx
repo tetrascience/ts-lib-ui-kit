@@ -1,3 +1,5 @@
+import { ignoreMotionAudit } from "../../.storybook/motion-audit";
+
 import { Badge } from "./ui/badge";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -186,6 +188,7 @@ function TypographyPage() {
 // ---------------------------------------------------------------------------
 
 const meta: Meta = {
+  decorators: [ignoreMotionAudit],
   title: "Foundations/Typography",
   tags: [],
   parameters: {

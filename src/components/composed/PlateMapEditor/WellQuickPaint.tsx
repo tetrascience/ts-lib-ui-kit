@@ -54,6 +54,7 @@ export function WellQuickPaint({
           const isActive = activeValue !== undefined && option.value === activeValue;
           return (
             <button
+              data-slot="well-quick-paint-option"
               key={option.value}
               type="button"
               title={option.label}

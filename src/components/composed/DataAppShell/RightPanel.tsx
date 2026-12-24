@@ -236,7 +236,10 @@ function DragHandle({ width, minWidth, maxWidth, onResize, onCommit, onDraggingC
       onPointerCancel={endDrag}
       onKeyDown={handleKeyDown}
     >
-      <div className="z-10 h-6 w-1 shrink-0 rounded-lg bg-muted-foreground/40 transition-opacity" />
+      <div
+        data-slot="data-app-shell-right-panel-drag-grip"
+        className="z-10 h-6 w-1 shrink-0 rounded-lg bg-muted-foreground/40 transition-opacity"
+      />
     </div>
   );
 }

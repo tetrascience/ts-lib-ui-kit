@@ -92,6 +92,7 @@ export function ChartSkeleton({ shape, width, height }: ChartSkeletonProps) {
       style={{ width: width ?? "100%", height: height ?? (parentHasHeight ? "100%" : DEFAULT_HEIGHT) }}
     >
       <svg
+        data-slot="chart-skeleton-outline"
         aria-hidden="true"
         className="absolute inset-0 size-full animate-pulse"
         viewBox={VIEW_BOX}

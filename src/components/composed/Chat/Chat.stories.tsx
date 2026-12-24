@@ -325,6 +325,7 @@ const GradientReasoningTrigger = () => {
           "size-4 opacity-0 transition-all group-focus-visible:opacity-100 group-hover:opacity-100",
           isOpen ? "rotate-180 opacity-100" : "rotate-0",
         )}
+        data-slot="collapsible-chevron"
       />
     </>
   );

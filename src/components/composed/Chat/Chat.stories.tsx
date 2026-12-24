@@ -1078,11 +1078,14 @@ interface LiveUsage {
   reasoningTokens: number;
 }
 
-/** The running totals in the shape `Context` takes: the AI SDK's `LanguageModelUsage`. */
+/**
+ * The running totals in the shape `Context` takes: the AI SDK's `LanguageModelUsage`.
+ * The demo counts written and reasoning tokens separately; the SDK's `outputTokens` is their sum.
+ */
 const toLanguageModelUsage = ({ inputTokens, outputTokens, reasoningTokens }: LiveUsage): LanguageModelUsage => ({
   inputTokens,
   inputTokenDetails: { noCacheTokens: inputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
-  outputTokens,
+  outputTokens: outputTokens + reasoningTokens,
   outputTokenDetails: { textTokens: outputTokens, reasoningTokens },
   totalTokens: inputTokens + outputTokens + reasoningTokens,
   reasoningTokens,

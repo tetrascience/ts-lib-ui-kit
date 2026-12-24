@@ -31,6 +31,8 @@ type Story = StoryObj;
 /**
  * Builds the AI SDK's full `LanguageModelUsage` from the four counts the
  * Context sub-components display, so each story only states what it shows.
+ * As in the SDK, `inputTokens` includes cached tokens and `outputTokens`
+ * includes reasoning tokens; the detail fields are the remainders.
  */
 const createUsage = ({
   inputTokens,
@@ -45,16 +47,16 @@ const createUsage = ({
 }): LanguageModelUsage => ({
   inputTokens,
   inputTokenDetails: {
-    noCacheTokens: inputTokens,
+    noCacheTokens: inputTokens - (cachedInputTokens ?? 0),
     cacheReadTokens: cachedInputTokens,
     cacheWriteTokens: undefined,
   },
   outputTokens,
   outputTokenDetails: {
-    textTokens: outputTokens,
+    textTokens: outputTokens - (reasoningTokens ?? 0),
     reasoningTokens,
   },
-  totalTokens: inputTokens + outputTokens + (reasoningTokens ?? 0) + (cachedInputTokens ?? 0),
+  totalTokens: inputTokens + outputTokens,
   reasoningTokens,
   cachedInputTokens,
 });

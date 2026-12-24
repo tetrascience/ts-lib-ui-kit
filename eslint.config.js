@@ -70,7 +70,9 @@ export default tseslint.config(
       "sonarjs/no-nested-template-literals": "warn",
 
       // Unicorn - various helpful rules for cleaner code
-      "unicorn/no-useless-undefined": "warn",
+      // checkArguments off: the autofix deletes an explicit `undefined` argument, which
+      // breaks calls whose parameter is required but may be undefined (UXT-105).
+      "unicorn/no-useless-undefined": ["warn", { checkArguments: false }],
       "unicorn/prefer-array-find": "warn",
       "unicorn/prefer-array-flat-map": "warn",
       "unicorn/prefer-array-some": "warn",

@@ -155,20 +155,20 @@ const filters: TdpSearchFilter[] = [
     key: "sourceType",
     label: "Source Type",
     options: [
-      { value: "", label: "All Types" },
-      { value: "instrument-data", label: "Instrument Data" },
-      { value: "manual-upload", label: "Manual Upload" },
-      { value: "pipeline-output", label: "Pipeline Output" },
+      { value: "", label: "All Types", disabled: false },
+      { value: "instrument-data", label: "Instrument Data", disabled: false },
+      { value: "manual-upload", label: "Manual Upload", disabled: false },
+      { value: "pipeline-output", label: "Pipeline Output", disabled: false },
     ],
   },
   {
     key: "status",
     label: "Status",
     options: [
-      { value: "", label: "All Statuses" },
-      { value: "processed", label: "Processed" },
-      { value: "pending", label: "Pending" },
-      { value: "failed", label: "Failed" },
+      { value: "", label: "All Statuses", disabled: false },
+      { value: "processed", label: "Processed", disabled: false },
+      { value: "pending", label: "Pending", disabled: false },
+      { value: "failed", label: "Failed", disabled: false },
     ],
   },
 ];

@@ -1,12 +1,19 @@
 import * as React from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
-import { Banner } from "./banner";
+import { Banner, type BannerProps } from "./banner";
 import { Button } from "./button";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-const meta: Meta<typeof Banner> = {
+/**
+ * `BannerProps` is a union: `dismissible` and `onDismiss` must be passed together or not at all.
+ * Storybook cannot type `args` against a union, so the args-driven stories use the
+ * non-dismissible shape; the dismissible stories pass both props in their own `render`.
+ */
+type BannerStoryArgs = Omit<BannerProps, "dismissible" | "onDismiss">;
+
+const meta: Meta<BannerStoryArgs> = {
   title: "Components/Feedback & Status/Banner",
   component: Banner,
   parameters: {
@@ -29,7 +36,7 @@ const meta: Meta<typeof Banner> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<BannerStoryArgs>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

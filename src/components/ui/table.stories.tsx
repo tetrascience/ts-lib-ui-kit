@@ -1,5 +1,5 @@
 import { MoreHorizontalIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 
 import compoundsData from "../../../.storybook/__fixtures__/compounds";
@@ -31,6 +31,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 type DatasetKey = "Workspaces" | "Compounds" | "Molecules" | "Users";
 
+type Row = Record<string, unknown>;
+
 interface Column {
   header: string;
   key: string;
@@ -38,7 +40,7 @@ interface Column {
 }
 
 /** Auto-sets `align: "right"` on columns whose first data value is a number. */
-function autoAlign(data: Record<string, unknown>[], columns: Column[]): Column[] {
+function autoAlign(data: Row[], columns: Column[]): Column[] {
   if (data.length === 0) return columns;
   const first = data[0];
   return columns.map((col) =>
@@ -52,7 +54,7 @@ const workspaceRows = [
   { name: "Audit trail", owner: "Compliance", status: "Active", runs: 94 },
 ];
 
-const rawDatasets: Record<DatasetKey, { data: Record<string, unknown>[]; columns: Column[] }> = {
+const rawDatasets: Record<DatasetKey, { data: Row[]; columns: Column[] }> = {
   Workspaces: {
     data: workspaceRows,
     columns: [
@@ -63,7 +65,8 @@ const rawDatasets: Record<DatasetKey, { data: Record<string, unknown>[]; columns
     ],
   },
   Compounds: {
-    data: compoundsData,
+    // The fixtures are typed as interfaces, which carry no index signature; a copy of each record does.
+    data: compoundsData.map((compound) => ({ ...compound })),
     columns: [
       { header: "Name", key: "name" },
       { header: "Formula", key: "formula" },
@@ -73,7 +76,7 @@ const rawDatasets: Record<DatasetKey, { data: Record<string, unknown>[]; columns
     ],
   },
   Molecules: {
-    data: moleculesData,
+    data: moleculesData.map((molecule) => ({ ...molecule })),
     columns: [
       { header: "ID", key: "id" },
       { header: "MW", key: "mw" },
@@ -83,7 +86,7 @@ const rawDatasets: Record<DatasetKey, { data: Record<string, unknown>[]; columns
     ],
   },
   Users: {
-    data: usersData,
+    data: usersData.map((user) => ({ ...user })),
     columns: [
       { header: "Name", key: "name" },
       { header: "Email", key: "email" },
@@ -96,23 +99,34 @@ const rawDatasets: Record<DatasetKey, { data: Record<string, unknown>[]; columns
 
 const datasets = Object.fromEntries(
   Object.entries(rawDatasets).map(([k, v]) => [k, { data: v.data, columns: autoAlign(v.data, v.columns) }]),
-) as Record<DatasetKey, { data: Record<string, unknown>[]; columns: Column[] }>;
-
-function getDataset(args: Record<string, unknown>): { data: Record<string, unknown>[]; columns: Column[] } {
-  return datasets[(args.dataset as DatasetKey) ?? "Workspaces"];
-}
+) as Record<DatasetKey, { data: Row[]; columns: Column[] }>;
 
 type Density = "compact" | "default" | "relaxed";
 
-function getDensity(args: Record<string, unknown>): Density {
-  return (args.density as Density) ?? "default";
+/**
+ * `Table`'s own props plus three story-only controls. `dataset` picks the fixture; `density` and
+ * `striped` are not `Table` props — the stories apply them as the `data-density` and `data-striped`
+ * attributes the table styles respond to.
+ */
+type TableStoryArgs = ComponentProps<typeof Table> & {
+  dataset?: DatasetKey;
+  density?: Density;
+  striped?: boolean;
+};
+
+function getDataset(args: TableStoryArgs): { data: Row[]; columns: Column[] } {
+  return datasets[args.dataset ?? "Workspaces"];
 }
 
-function getTableProps(args: Record<string, unknown>) {
+function getDensity(args: TableStoryArgs): Density {
+  return args.density ?? "default";
+}
+
+function getTableProps(args: TableStoryArgs) {
   return {
     "data-density": getDensity(args),
     ...(args.striped ? { "data-striped": "" } : {}),
-    variant: (args.variant as "default" | "card") ?? "default",
+    variant: args.variant ?? "default",
   };
 }
 
@@ -120,7 +134,7 @@ function getTableProps(args: Record<string, unknown>) {
 // Meta
 // ---------------------------------------------------------------------------
 
-const meta: Meta<typeof Table> = {
+const meta: Meta<TableStoryArgs> = {
   title: "Components/Data Display/Table",
   component: Table,
   parameters: {
@@ -149,7 +163,7 @@ const meta: Meta<typeof Table> = {
 
 export default meta;
 
-type Story = StoryObj<typeof Table>;
+type Story = StoryObj<TableStoryArgs>;
 
 // ===========================================================================
 // Basic stories
@@ -164,13 +178,12 @@ export const Default: Story = {
     zephyr: { testCaseId: "SW-T1308" },
   },
   render: (args) => {
-    const a = args as Record<string, unknown>;
-    const { data, columns } = getDataset(a);
+    const { data, columns } = getDataset(args);
 
     return (
-      <Table {...getTableProps(a)}>
+      <Table {...getTableProps(args)}>
         <TableCaption>
-          {a.dataset as string} — {data.length} rows
+          {args.dataset} — {data.length} rows
         </TableCaption>
         <TableHeader>
           <TableRow>
@@ -220,13 +233,12 @@ export const WithFooter: Story = {
     zephyr: { testCaseId: "SW-T1309" },
   },
   render: (args) => {
-    const a = args as Record<string, unknown>;
-    const { data, columns } = getDataset(a);
+    const { data, columns } = getDataset(args);
 
     return (
-      <Table {...getTableProps(a)}>
+      <Table {...getTableProps(args)}>
         <TableCaption>
-          {a.dataset as string} — {data.length} rows
+          {args.dataset} — {data.length} rows
         </TableCaption>
         <TableHeader>
           <TableRow>
@@ -374,11 +386,10 @@ export const CustomCells: Story = {
     });
   },
   render: (args) => {
-    const a = args as Record<string, unknown>;
-    const { data, columns } = getDataset(a);
+    const { data, columns } = getDataset(args);
 
     return (
-      <Table {...getTableProps(a)}>
+      <Table {...getTableProps(args)}>
         <TableHeader>
           <TableRow>
             {columns.map((col) => (
@@ -429,11 +440,10 @@ export const CustomCells: Story = {
 
 export const RowActions: Story = {
   render: (args) => {
-    const a = args as Record<string, unknown>;
-    const { data, columns } = getDataset(a);
+    const { data, columns } = getDataset(args);
 
     return (
-      <Table {...getTableProps(a)}>
+      <Table {...getTableProps(args)}>
         <TableHeader>
           <TableRow>
             {columns.map((col) => (
@@ -510,15 +520,14 @@ export const RowActions: Story = {
 
 export const StickyHeader: Story = {
   render: (args) => {
-    const a = args as Record<string, unknown>;
-    const { data: baseData, columns } = getDataset(a);
+    const { data: baseData, columns } = getDataset(args);
 
     // Duplicate data to ensure enough rows for scrolling
-    const data =
+    const data: Row[] =
       baseData.length < 15 ? [...baseData, ...baseData, ...baseData].map((row, i) => ({ ...row, _key: i })) : baseData;
 
     return (
-      <Table {...getTableProps(a)} containerClassName="max-h-80 rounded-lg border">
+      <Table {...getTableProps(args)} containerClassName="max-h-80 rounded-lg border">
         <TableHeader variant="sticky">
           <TableRow>
             {columns.map((col) => (
@@ -530,13 +539,7 @@ export const StickyHeader: Story = {
         </TableHeader>
         <TableBody>
           {data.map((row, i) => (
-            <TableRow
-              key={
-                (row as Record<string, unknown>)["_key"] == null
-                  ? String(row["id"] ?? row["name"] ?? i)
-                  : String((row as Record<string, unknown>)["_key"])
-              }
-            >
+            <TableRow key={row["_key"] == null ? String(row["id"] ?? row["name"] ?? i) : String(row["_key"])}>
               {columns.map((col) => (
                 <TableCell key={col.key} variant={col.align === "right" ? "numeric" : undefined}>
                   {String(row[col.key] ?? "")}
@@ -574,9 +577,8 @@ export const StickyHeader: Story = {
 // Table header filter integration
 // ---------------------------------------------------------------------------
 
-function TableHeaderFilterExample(args) {
-  const a = args as Record<string, unknown>;
-  const { data: pipelineData, columns } = getDataset(a);
+function TableHeaderFilterExample(args: TableStoryArgs) {
+  const { data: pipelineData, columns } = getDataset(args);
 
   const owners = [...new Set(pipelineData.map((row) => String(row.owner)))];
   const statuses = [...new Set(pipelineData.map((row) => String(row.status)))];

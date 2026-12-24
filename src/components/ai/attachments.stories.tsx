@@ -19,7 +19,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 const mockImageFile: AttachmentData = {
   type: "file",
   id: "img-1",
-  name: "screenshot.png",
   filename: "screenshot.png",
   mediaType: "image/png",
   url: "./sample_image2.png",
@@ -28,23 +27,22 @@ const mockImageFile: AttachmentData = {
 const mockDocFile: AttachmentData = {
   type: "file",
   id: "doc-1",
-  name: "report.pdf",
   filename: "report.pdf",
   mediaType: "application/pdf",
+  url: "https://example.test/report.pdf",
 };
 
 const mockAudioFile: AttachmentData = {
   type: "file",
   id: "audio-1",
-  name: "recording.mp3",
   filename: "recording.mp3",
   mediaType: "audio/mpeg",
+  url: "https://example.test/recording.mp3",
 };
 
 const mockVideoFile: AttachmentData = {
   type: "file",
   id: "video-1",
-  name: "clip.mp4",
   filename: "clip.mp4",
   mediaType: "video/mp4",
   url: "./sample-video.mp4",
@@ -60,18 +58,25 @@ const mockImageWithoutName: AttachmentData = {
 const mockUnknownFile: AttachmentData = {
   type: "file",
   id: "unknown-1",
+  mediaType: "font/woff2",
+  url: "https://example.test/typeface.woff2",
 };
 
 const mockSource: AttachmentData = {
   type: "source-document",
   id: "src-1",
+  sourceId: "ai-research-paper",
   title: "AI Research Paper",
   filename: "ai-research.pdf",
   mediaType: "application/pdf",
-  sourceType: "file",
 };
 
-const meta: Meta = {
+/** Spy callbacks individual stories pass through `args` so they show in the Actions panel. */
+interface StoryArgs {
+  onRemove?: () => void;
+}
+
+const meta: Meta<StoryArgs> = {
   title: "AI Elements/Input/Attachments",
   parameters: {
     layout: "padded",
@@ -93,7 +98,7 @@ const meta: Meta = {
 
 export default meta;
 
-type Story = StoryObj;
+type Story = StoryObj<StoryArgs>;
 
 export const Grid: Story = {
   render: () => (
@@ -235,14 +240,14 @@ export const MediaFallbacksAndRemove: Story = {
           <AttachmentInfo />
           <AttachmentRemove />
         </Attachment>
-        <Attachment data={mockUnknownFile} onRemove={args.onRemove as () => void}>
+        <Attachment data={mockUnknownFile} onRemove={args.onRemove}>
           <AttachmentPreview fallbackIcon={<span>Fallback icon</span>} />
           <AttachmentInfo />
           <AttachmentRemove label="Discard attachment">Discard</AttachmentRemove>
         </Attachment>
       </Attachments>
       <Attachments variant="list">
-        <Attachment data={mockVideoFile} onRemove={args.onRemove as () => void}>
+        <Attachment data={mockVideoFile} onRemove={args.onRemove}>
           <AttachmentPreview data-testid="video-preview" />
           <AttachmentInfo showMediaType />
           <AttachmentRemove />

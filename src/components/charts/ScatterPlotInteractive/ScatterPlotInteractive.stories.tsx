@@ -778,12 +778,12 @@ export const Downsampling: Story = {
     return (
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12, fontSize: 13 }}>
-          <Button variant="secondary" size="small" onClick={() => fileRef.current?.click()}>
+          <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
             Upload CSV / JSON
           </Button>
           <input ref={fileRef} type="file" accept=".csv,.json" onChange={handleFile} style={{ display: "none" }} />
           {source !== "generated" && (
-            <Button variant="tertiary" size="small" onClick={resetToGenerated}>
+            <Button variant="ghost" size="sm" onClick={resetToGenerated}>
               Reset to random data
             </Button>
           )}

@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
+import type { LanguageRegistration } from "shiki/core";
+
 // getCodeBlockHighlighter dynamic-imports the shiki core, engine, and themes.
 // Mock those so the highlighter can be built in jsdom without the real WASM /
 // grammar payloads, and re-import the module per test to reset its caches.
@@ -49,7 +51,9 @@ describe("lib/shiki", () => {
 
   it("builds the core once and loads a supported grammar on demand", async () => {
     const { registerCodeBlockLanguage, getCodeBlockHighlighter } = await import("../shiki");
-    const grammar = [{ name: "faketest" }];
+    const grammar: LanguageRegistration[] = [
+      { name: "faketest", scopeName: "source.faketest", repository: {}, patterns: [] },
+    ];
     registerCodeBlockLanguage("faketest", async () => ({ default: grammar }));
 
     const first = await getCodeBlockHighlighter("faketest");

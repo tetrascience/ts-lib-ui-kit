@@ -27,5 +27,5 @@
     }
   },
   "include": ["src"],
-  "exclude": ["node_modules", "dist", "**/*.stories.tsx", "**/*.test.tsx", "**/*.test.ts", "**/__tests__"]
+  "exclude": ["node_modules", "dist"]
 }

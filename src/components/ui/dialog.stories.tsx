@@ -129,7 +129,7 @@ export const FooterCloseButton: Story = {
     });
 
     await step("Footer close button and save button both render", async () => {
-      const footer = body.getByText("Save changes").closest("[data-slot='dialog-footer']")!;
+      const footer = body.getByText("Save changes").closest<HTMLElement>("[data-slot='dialog-footer']")!;
       expect(within(footer).getByRole("button", { name: "Close" })).toBeInTheDocument();
       expect(body.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
     });

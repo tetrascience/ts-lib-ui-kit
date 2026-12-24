@@ -38,7 +38,7 @@ describe("JwtTokenManager", () => {
     MockTDPClient.mockClear();
     mockInit.mockReset();
     mockGetValues.mockReset();
-    mockInit.mockResolvedValue();
+    mockInit.mockResolvedValue(undefined);
     mockGetValues.mockResolvedValue([]);
     process.env = { ...originalEnv };
   });

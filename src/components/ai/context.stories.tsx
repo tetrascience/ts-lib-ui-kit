@@ -14,6 +14,7 @@ import {
 } from "./context";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { LanguageModelUsage } from "ai";
 
 const meta: Meta = {
   title: "AI Elements/Conversation/Context",
@@ -27,10 +28,43 @@ export default meta;
 
 type Story = StoryObj;
 
-const baseUsage = {
+/**
+ * Builds the AI SDK's full `LanguageModelUsage` from the four counts the
+ * Context sub-components display, so each story only states what it shows.
+ * As in the SDK, `inputTokens` includes cached tokens and `outputTokens`
+ * includes reasoning tokens; the detail fields are the remainders.
+ */
+const createUsage = ({
+  inputTokens,
+  outputTokens,
+  reasoningTokens,
+  cachedInputTokens,
+}: {
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens?: number;
+  cachedInputTokens?: number;
+}): LanguageModelUsage => ({
+  inputTokens,
+  inputTokenDetails: {
+    noCacheTokens: inputTokens - (cachedInputTokens ?? 0),
+    cacheReadTokens: cachedInputTokens,
+    cacheWriteTokens: undefined,
+  },
+  outputTokens,
+  outputTokenDetails: {
+    textTokens: outputTokens - (reasoningTokens ?? 0),
+    reasoningTokens,
+  },
+  totalTokens: inputTokens + outputTokens,
+  reasoningTokens,
+  cachedInputTokens,
+});
+
+const baseUsage = createUsage({
   inputTokens: 1200,
   outputTokens: 450,
-};
+});
 
 export const Default: Story = {
   render: () => (
@@ -92,11 +126,11 @@ export const WithReasoning: Story = {
     <Context
       usedTokens={8500}
       maxTokens={32000}
-      usage={{
+      usage={createUsage({
         inputTokens: 5000,
         outputTokens: 2000,
         reasoningTokens: 1500,
-      }}
+      })}
     >
       <ContextTrigger />
       <ContextContent>
@@ -126,11 +160,11 @@ export const WithCaching: Story = {
     <Context
       usedTokens={3200}
       maxTokens={200000}
-      usage={{
+      usage={createUsage({
         inputTokens: 2000,
         outputTokens: 1200,
         cachedInputTokens: 800,
-      }}
+      })}
     >
       <ContextTrigger />
       <ContextContent>
@@ -161,12 +195,12 @@ export const OpenPopover: Story = {
       open
       usedTokens={1650}
       maxTokens={128000}
-      usage={{
+      usage={createUsage({
         inputTokens: 1200,
         outputTokens: 450,
         reasoningTokens: 300,
         cachedInputTokens: 150,
-      }}
+      })}
     >
       <ContextTrigger />
       <ContextContent>
@@ -197,7 +231,12 @@ export const OpenPopover: Story = {
 
 export const WarningThreshold: Story = {
   render: () => (
-    <Context open usedTokens={100000} maxTokens={128000} usage={{ inputTokens: 90000, outputTokens: 10000 }}>
+    <Context
+      open
+      usedTokens={100000}
+      maxTokens={128000}
+      usage={createUsage({ inputTokens: 90000, outputTokens: 10000 })}
+    >
       <ContextTrigger />
       <ContextContent>
         <ContextContentHeader />
@@ -225,12 +264,12 @@ export const CustomChildrenOverride: Story = {
       open
       usedTokens={500}
       maxTokens={1000}
-      usage={{
+      usage={createUsage({
         inputTokens: 200,
         outputTokens: 100,
         reasoningTokens: 50,
         cachedInputTokens: 25,
-      }}
+      })}
     >
       <ContextTrigger>
         <button type="button">Custom Trigger</button>
@@ -280,7 +319,7 @@ export const CustomChildrenOverride: Story = {
 
 export const ZeroUsageHidesRows: Story = {
   render: () => (
-    <Context open usedTokens={0} maxTokens={1000} usage={{ inputTokens: 0, outputTokens: 0 }}>
+    <Context open usedTokens={0} maxTokens={1000} usage={createUsage({ inputTokens: 0, outputTokens: 0 })}>
       <ContextTrigger />
       <ContextContent>
         <ContextContentHeader />
@@ -311,10 +350,10 @@ export const NearLimit: Story = {
     <Context
       usedTokens={122000}
       maxTokens={128000}
-      usage={{
+      usage={createUsage({
         inputTokens: 110000,
         outputTokens: 12000,
-      }}
+      })}
     >
       <ContextTrigger />
       <ContextContent>
@@ -344,12 +383,12 @@ export const UsageWithoutCost: Story = {
       open
       maxTokens={8000}
       usedTokens={4200}
-      usage={{
+      usage={createUsage({
         cachedInputTokens: 100,
         inputTokens: 1200,
         outputTokens: 300,
         reasoningTokens: 200,
-      }}
+      })}
     >
       <ContextTrigger />
       <ContextContent>
@@ -385,11 +424,11 @@ export const WithCostBreakdown: Story = {
       open
       maxTokens={200000}
       usedTokens={12000}
-      usage={{
+      usage={createUsage({
         cachedInputTokens: 800,
         inputTokens: 8000,
         outputTokens: 3200,
-      }}
+      })}
       cost={{
         cache: 0.0008,
         input: 0.024,

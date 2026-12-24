@@ -14,7 +14,7 @@ import { DataTableFilter } from "./data-table-filter";
 import { DataTableGroup } from "./data-table-group";
 import { DataTablePagination } from "./data-table-pagination";
 
-import type { FilterCondition } from "./data-table";
+import type { DataTableProps, FilterCondition } from "./data-table";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -120,20 +120,33 @@ const userColumns: ColumnDef<Row>[] = [
 
 const datasetConfigs: Record<DatasetKey, { data: Row[]; columns: ColumnDef<Row>[] }> = {
   Workspaces: { data: workspaceData, columns: workspaceColumns },
-  Compounds: { data: compoundsData, columns: compoundColumns },
-  Molecules: { data: moleculesData, columns: moleculeColumns },
-  Users: { data: usersData, columns: userColumns },
+  // The fixtures are typed as interfaces, which carry no index signature; a copy of each record does.
+  Compounds: { data: compoundsData.map((compound) => ({ ...compound })), columns: compoundColumns },
+  Molecules: { data: moleculesData.map((molecule) => ({ ...molecule })), columns: moleculeColumns },
+  Users: { data: usersData.map((user) => ({ ...user })), columns: userColumns },
 };
 
-function getDataset(args: Record<string, unknown>) {
-  return datasetConfigs[(args.dataset as DatasetKey) ?? "Workspaces"];
+/**
+ * `DataTable`'s props plus `dataset`, a story-only control that picks the fixture; it is not a
+ * `DataTable` prop. No story sets `columns` or `data` through `args`: each `render` reads them from
+ * the chosen dataset and passes them to `DataTable` itself.
+ */
+type DataTableStoryArgs = DataTableProps<Row, unknown> & { dataset: DatasetKey };
+
+function getDataset(args: Pick<DataTableStoryArgs, "dataset">) {
+  return datasetConfigs[args.dataset ?? "Workspaces"];
+}
+
+/** The `accessorKey` of an accessor-key column; undefined for accessor-function and display columns. */
+function accessorKeyOf(column: ColumnDef<Row>): string | undefined {
+  return "accessorKey" in column ? String(column.accessorKey) : undefined;
 }
 
 // ---------------------------------------------------------------------------
 // Meta
 // ---------------------------------------------------------------------------
 
-const meta: Meta<typeof DataTable> = {
+const meta: Meta<DataTableStoryArgs> = {
   title: "Components/Data Display/Data Table",
   component: DataTable,
   parameters: {
@@ -151,7 +164,7 @@ const meta: Meta<typeof DataTable> = {
 
 export default meta;
 
-type Story = StoryObj<typeof DataTable>;
+type Story = StoryObj<DataTableStoryArgs>;
 
 // ===========================================================================
 // Basic stories
@@ -163,7 +176,7 @@ type Story = StoryObj<typeof DataTable>;
 
 export const Default: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return <DataTable columns={columns} data={data} />;
   },
   play: async ({ canvasElement, step }) => {
@@ -188,7 +201,7 @@ export const Default: Story = {
 
 export const Sorting: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return <DataTable columns={columns} data={data} enableSorting />;
   },
   play: async ({ canvasElement, step }) => {
@@ -237,13 +250,10 @@ const customCellColumns: ColumnDef<Row>[] = [
 
 export const CustomCells: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     // Dedupe columns by accessorKey, giving precedence to customCellColumns
-    const customKeys = new Set(customCellColumns.map((c) => c.accessorKey));
-    const dedupedColumns = [
-      ...columns.filter((c) => !("accessorKey" in c && customKeys.has(c.accessorKey))),
-      ...customCellColumns,
-    ];
+    const customKeys = new Set(customCellColumns.map(accessorKeyOf));
+    const dedupedColumns = [...columns.filter((c) => !customKeys.has(accessorKeyOf(c))), ...customCellColumns];
     return <DataTable columns={dedupedColumns} data={data} enableSorting />;
   },
   play: async ({ canvasElement, step }) => {
@@ -281,9 +291,7 @@ function ColumnToggleStory({ dataset }: { dataset: DatasetKey }) {
 }
 
 export const ColumnManagement: Story = {
-  render: (args) => (
-    <ColumnToggleStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Workspaces"} />
-  ),
+  render: (args) => <ColumnToggleStory dataset={args.dataset ?? "Workspaces"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -364,9 +372,7 @@ function SingleVisibleColumnStory({ dataset }: { dataset: DatasetKey }) {
 }
 
 export const LastVisibleColumn: Story = {
-  render: (args) => (
-    <SingleVisibleColumnStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Workspaces"} />
-  ),
+  render: (args) => <SingleVisibleColumnStory dataset={args.dataset ?? "Workspaces"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -397,8 +403,12 @@ export const LastVisibleColumn: Story = {
 // ---------------------------------------------------------------------------
 
 // Columns using meta.label (for getLabel fallback coverage) and a non-string header
+// `meta.label` is read by the column toggle, filter and group menus, but is not declared on the kit's
+// `ColumnMeta` augmentation (only `truncate` is), so the meta object is built outside the column literal.
+const nameColumnMeta = { label: "Meta Name", truncate: true };
+
 const metaLabelColumns: ColumnDef<Row>[] = [
-  { accessorKey: "name", meta: { label: "Meta Name" }, header: () => "Name" },
+  { accessorKey: "name", meta: nameColumnMeta, header: () => "Name" },
   { accessorKey: "owner", header: "Owner" },
   { accessorKey: "status", header: "Status" },
   // No meta.label AND non-string header → falls through to col.id ("runs")
@@ -421,11 +431,7 @@ function ColumnToggleCustomLabelsStory({ dataset }: { dataset: DatasetKey }) {
 }
 
 export const ColumnToggleCustomLabels: Story = {
-  render: (args) => (
-    <ColumnToggleCustomLabelsStory
-      dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Workspaces"}
-    />
-  ),
+  render: (args) => <ColumnToggleCustomLabelsStory dataset={args.dataset ?? "Workspaces"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -465,9 +471,7 @@ function ColumnToggleReorderStory({ dataset }: { dataset: DatasetKey }) {
 }
 
 export const ColumnToggleReorder: Story = {
-  render: (args) => (
-    <ColumnToggleReorderStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Workspaces"} />
-  ),
+  render: (args) => <ColumnToggleReorderStory dataset={args.dataset ?? "Workspaces"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -532,7 +536,7 @@ export const ColumnToggleReorder: Story = {
 
 export const ColumnReorder: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return <DataTable columns={columns} data={data} enableColumnReorder enableSorting />;
   },
   play: async ({ canvasElement, step }) => {
@@ -574,7 +578,7 @@ export const ColumnReorder: Story = {
 export const Pagination: Story = {
   args: { dataset: "Compounds" },
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return (
       <DataTable columns={columns} data={data} enableSorting enablePagination defaultPageSize={5}>
         <DataTablePagination pageSizeOptions={[5, 10, 25]} />
@@ -628,7 +632,7 @@ export const Pagination: Story = {
 
 export const WithCustomChildren: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return (
       <DataTable columns={columns} data={data}>
         <TableToolbar>
@@ -807,9 +811,7 @@ function ControlledPaginationStory({ dataset }: { dataset: DatasetKey }) {
 
 export const ControlledPagination: Story = {
   args: { dataset: "Compounds" },
-  render: (args) => (
-    <ControlledPaginationStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Compounds"} />
-  ),
+  render: (args) => <ControlledPaginationStory dataset={args.dataset ?? "Compounds"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -884,9 +886,7 @@ function FullColumnManagementStory({ dataset }: { dataset: DatasetKey }) {
 
 export const AllFeatures: Story = {
   args: { dataset: "Compounds" },
-  render: (args) => (
-    <FullColumnManagementStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Compounds"} />
-  ),
+  render: (args) => <FullColumnManagementStory dataset={args.dataset ?? "Compounds"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
     const body = within(canvasElement.ownerDocument.body);
@@ -901,8 +901,6 @@ export const AllFeatures: Story = {
       await userEvent.click(canvas.getByRole("button", { name: /Columns/ }));
       const panel = body.getByRole("group", { name: /Toggle and reorder/ });
       expect(panel).toBeInTheDocument();
-      // Each column item has a grab handle button for reordering
-      const _grabHandles = panel.querySelectorAll("[data-dnd-kit-disabled-dndcontext-id]");
       // Verify checkboxes are present (column items are rendered)
       const checkboxes = within(panel).getAllByRole("checkbox");
       expect(checkboxes.length).toBeGreaterThan(0);
@@ -1064,9 +1062,7 @@ export const SizedColumnsWithLongContent: Story = {
 };
 
 export const ControlledState: Story = {
-  render: (args) => (
-    <ControlledStateStory dataset={((args as Record<string, unknown>).dataset as DatasetKey) ?? "Workspaces"} />
-  ),
+  render: (args) => <ControlledStateStory dataset={args.dataset ?? "Workspaces"} />,
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
 
@@ -1091,7 +1087,7 @@ export const ControlledState: Story = {
 
 export const AdvancedFiltering: Story = {
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return (
       <DataTable columns={columns} data={data} enableFiltering enableSorting>
         <TableToolbar>
@@ -1477,7 +1473,7 @@ export const ControlledGrouping: Story = {
 export const GroupingWithFilter: Story = {
   args: { dataset: "Compounds" },
   render: (args) => {
-    const { data, columns } = getDataset(args as Record<string, unknown>);
+    const { data, columns } = getDataset(args);
     return (
       <DataTable columns={columns} data={data} enableGrouping enableFiltering enableSorting>
         <TableToolbar>

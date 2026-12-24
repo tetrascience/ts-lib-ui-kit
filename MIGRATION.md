@@ -2,6 +2,8 @@
 
 - **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
+- [v1.3.0: `Chart` layers](#composing-layers-and-the-ts-lib-viz-version-it-needs-v130) — nothing to
+  migrate, but `layers` needs ts-lib-viz 0.3.0 or later.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
   peer dependencies, per-component imports.
 - [Legacy: atom/molecule/organism → shadcn/Radix UI](#migration-guide-ts-lib-ui-kit-v2-shadcnradix-ui)
@@ -107,6 +109,46 @@ Every chart the kit draws is available from one component, `Chart`. Pick the cha
 
 The chart components (`LinePlot`, `Histogram`, `PlateMap`, and the rest) are still exported with the same props. Each one renders
 through `Chart`, so nothing you already use changes. Prefer `Chart` in new code.
+
+### Composing layers, and the ts-lib-viz version it needs (v1.3.0)
+
+> **Jira:** [UXT-60](https://tetrascience.atlassian.net/browse/UXT-60)
+
+From v1.3.0 a `line`, `area`, `bar` or `scatter` `Chart` takes `layers`, which draws more layers of
+those types on the same chart, and `y2Title`, which titles a second y axis for the layers that
+state `axis: "y2"`:
+
+```tsx
+<Chart
+  type="bar"
+  dataSeries={[{ name: "Compounds screened", x: plates, y: counts }]}
+  yTitle="Compounds"
+  y2Title="Hit rate (%)"
+  layers={[{ type: "line", dataSeries: [{ name: "Hit rate", x: plates, y: rate }], axis: "y2" }]}
+/>
+```
+
+Nothing changes for a chart without `layers`, and no existing prop is renamed or removed. This is
+not on the deprecated per-type components (`BarChart`, `LinePlot` and the rest): composition is
+`Chart` only.
+
+**The peer range is unchanged: `@tetrascience-npm/ts-lib-viz` `>=0.1.6 <1.0.0`.** The floor was not
+raised, so an app that installed ts-lib-viz for v1.2.x upgrades to v1.3.0 without touching it. The
+cost is that `layers` itself needs more than the floor:
+
+| You use…                 | ts-lib-viz you need                                            |
+| ------------------------ | -------------------------------------------------------------- |
+| Charts without `layers`  | Any 0.x from 0.1.6, as in v1.2.x                               |
+| `layers` (and `y2Title`) | 0.3.0 or later: `yarn add @tetrascience-npm/ts-lib-viz@^0.3.0` |
+
+On a ts-lib-viz older than that, a chart with `layers` does not fail. It draws its own `type` and
+`dataSeries` without the layers and logs
+``Chart: `layers` needs @tetrascience-npm/ts-lib-viz 0.3.0 or later`` to the console.
+
+The kit itself is now built and tested against ts-lib-viz 0.3.0 (it was 0.1.6). The existing charts
+draw the same on both, with one difference you may notice on 0.3.0: the colour bar of a continuous
+colour legend (`BoxPlot`, `ScatterPlotInteractive` with a continuous `colorMapping`) is a few pixels
+shorter.
 
 | `type`                                                          | Component it renders              | Differences from the Plotly charts                                                              |
 | --------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |

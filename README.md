@@ -121,6 +121,7 @@ The kit does not install heavy dependencies for you. Add only the ones your app 
 | You use…                                           | Install                                                                                               |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `Chart` or any `charts/` component                 | `@tetrascience-npm/ts-lib-viz`                                                                        |
+| `Chart` with `layers`                              | `@tetrascience-npm/ts-lib-viz` `>=0.3.0`                                                              |
 | `ChartTooltip`                                     | `plotly.js-dist`                                                                                      |
 | `MessageResponse` / `Reasoning` (AI markdown)      | `@streamdown/math`, `@streamdown/mermaid`                                                             |
 | `MoleculeStructure`                                | `@rdkit/rdkit` — **plus a served WASM, [see below](#moleculestructure-requires-a-served-rdkit-wasm)** |
@@ -138,6 +139,38 @@ Vite/Rollup. The charts load it with `import()`, so the build succeeds, the char
 of its own size, and the loader logs a console error (`Failed to load '@tetrascience-npm/ts-lib-viz' …`).
 If your charts render blank after upgrading, check this first. `plotly.js-dist` behaves the same way
 for `ChartTooltip`.
+
+### Composing layers on one `Chart`
+
+A `line`, `area`, `bar` or `scatter` `Chart` takes more layers of those four types through `layers`.
+Each layer is the same `type` + `dataSeries` pair the chart takes, and all layers share the x axis
+and one legend:
+
+```tsx
+<Chart
+  type="bar"
+  dataSeries={[{ name: "Compounds screened", x: plates, y: counts }]}
+  xTitle="Plate"
+  yTitle="Compounds"
+  y2Title="Hit rate (%)"
+  layers={[{ type: "line", dataSeries: [{ name: "Hit rate", x: plates, y: rate }], axis: "y2" }]}
+/>
+```
+
+- A layer takes `type`, `dataSeries`, and optionally that type's `variant` and `axis`. Layers draw in
+  order, on top of the chart, and series colours continue through `CHART_COLORS` across layers.
+- A layer reads the left y axis unless it states `axis: "y2"`, which draws it against a second axis
+  on the right, titled by `y2Title`. The second axis is opt-in, because two scales on one plot can
+  mislead. `y2Title` without a `y2` layer is ignored.
+- The other chart types (`pie`, `plateMap`, `histogram`, `boxplot`, the chromatograms and the rest)
+  draw alone. TypeScript rejects `layers` on them.
+- **`layers` needs `@tetrascience-npm/ts-lib-viz` 0.3.0 or later.** The peer range still accepts any
+  0.x from 0.1.6 for charts without layers. On an older ts-lib-viz a chart with `layers` draws
+  without them and logs a console error (``Chart: `layers` needs @tetrascience-npm/ts-lib-viz 0.3.0 or later``).
+- For facets, statistics, annotations or more axes, build the chart with ts-lib-viz itself. `axis`
+  and `y2` are its own names.
+
+The Storybook page **Data Viz / Chart / Composition** shows each combination with its code.
 
 ## Quick Start
 

@@ -338,7 +338,7 @@
     "@streamdown/mermaid": "^1.0.2",
     "@tailwindcss/vite": "^4.2.2",
     "@tetrascience-npm/request": "0.4.0",
-    "@tetrascience-npm/ts-lib-viz": "0.1.6",
+    "@tetrascience-npm/ts-lib-viz": "0.3.0",
     "@types/eslint-plugin-jsx-a11y": "^6",
     "@types/jsdom": "^27",
     "@types/node": "^25.3.3",

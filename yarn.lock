@@ -3641,7 +3641,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/sdk@npm:^1.26.0, @modelcontextprotocol/sdk@npm:^1.29.0, @modelcontextprotocol/sdk@npm:^1.30.0":
+"@modelcontextprotocol/sdk@npm:^1.26.0, @modelcontextprotocol/sdk@npm:^1.29.0":
   version: 1.32.2
   resolution: "@modelcontextprotocol/sdk@npm:1.32.2"
   dependencies:
@@ -8224,7 +8224,7 @@ __metadata:
     "@tanstack/react-table": "npm:^8.21.3"
     "@tetrascience-npm/request": "npm:0.4.0"
     "@tetrascience-npm/ts-connectors-sdk": "npm:^3.2.0"
-    "@tetrascience-npm/ts-lib-viz": "npm:0.1.6"
+    "@tetrascience-npm/ts-lib-viz": "npm:0.3.0"
     "@types/eslint-plugin-jsx-a11y": "npm:^6"
     "@types/jsdom": "npm:^27"
     "@types/node": "npm:^25.3.3"
@@ -8355,18 +8355,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tetrascience-npm/ts-lib-viz@npm:0.1.6":
-  version: 0.1.6
-  resolution: "@tetrascience-npm/ts-lib-viz@npm:0.1.6"
+"@tetrascience-npm/ts-lib-viz@npm:0.3.0":
+  version: 0.3.0
+  resolution: "@tetrascience-npm/ts-lib-viz@npm:0.3.0"
   dependencies:
-    "@modelcontextprotocol/sdk": "npm:^1.30.0"
     "@resvg/resvg-js": "npm:^2.6.2"
     "@visx/annotation": "npm:^4.0.0"
     d3-contour: "npm:^4.0.2"
     d3-format: "npm:^3.1.2"
     d3-quadtree: "npm:^3.0.1"
     d3-scale: "npm:^4.0.2"
-    zod: "npm:^3.25 || ^4.0"
   peerDependencies:
     "@cosmos.gl/graph": ^3.3.0
     "@luma.gl/webgl": ~9.3.6
@@ -8385,7 +8383,7 @@ __metadata:
       optional: true
   bin:
     ts-lib-viz-mcp: dist/src/mcp/server.js
-  checksum: 10c0/299be32fc39b863091d033763426b871e3e247f45d89a98336a3b962f5343ad9b12dd6186fc6e650479de29c03fe66b94aee11151cffbac96a21a30f44a1759a
+  checksum: 10c0/fe82ab9d68283cf05f0708da81ec30d2e0726265bdcb15b2327e62abc7626c6093deb940189fac36f3379c300a92150e38c26bce6e48cd61ff63edd3da53023e
   languageName: node
   linkType: hard
 

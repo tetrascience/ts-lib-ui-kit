@@ -74,6 +74,18 @@ export const plot: VizCore["plot"] = ((...args: Parameters<VizCore["plot"]>) =>
 /** ts-lib-viz's `palettesFor`, for code that runs under `withViz`. */
 export const palettesFor: VizCore["palettesFor"] = (...args) => getLoadedViz().core.palettesFor(...args);
 
+/** The first ts-lib-viz spec format (0.2.0 onwards) whose layers read `"y"` or `"y2"`. */
+const LAYER_AXIS_SPEC_VERSION = 2;
+
+/**
+ * Whether the installed ts-lib-viz can draw a chart's `layers`. The peer range admits releases
+ * from 0.1.6, and composition is built and tested against 0.3.0, the first to draw a layer against
+ * the second vertical scale correctly. For code that runs under `withViz`.
+ */
+export function vizDrawsLayers(): boolean {
+  return getLoadedViz().core.SPEC_VERSION >= LAYER_AXIS_SPEC_VERSION;
+}
+
 /** The loaded library, or null while it loads. Starts the load on mount. */
 export function useViz(): VizModules | null {
   const [viz, setViz] = useState<VizModules | null>(loadedViz);

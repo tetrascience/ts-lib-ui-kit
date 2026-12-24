@@ -640,7 +640,7 @@ const TRANSCRIPT = Array.from({ length: 40 }, (_, i) => `Message ${i + 1}`);
 /** Asserts a full-height page stays inside the shell with the footer below it. */
 async function expectBoundedPage(
   canvasElement: HTMLElement,
-  step: (name: string, fn: () => Promise<void>) => Promise<void>,
+  step: (name: string, fn: () => Promise<void>) => Promise<void> | void,
 ) {
   const main = canvasElement.querySelector('[data-slot="app-shell-simple-content"]');
   const footer = canvasElement.querySelector('[data-slot="build-info-footer"]');

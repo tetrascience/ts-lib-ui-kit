@@ -1,5 +1,5 @@
 import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon, XIcon } from "lucide-react";
-import { type ReactNode } from "react";
+import { type ComponentProps, type ReactNode } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Button } from "./button";
@@ -43,7 +43,14 @@ export default meta;
 
 type Story = StoryObj<typeof ToggleGroup>;
 
-function renderToggleGroup(args: Story["args"]) {
+/**
+ * The props the stories vary through `args`. `ToggleGroup`'s full props are a union of its
+ * single- and multiple-selection shapes, and `renderToggleGroup` always renders a multiple
+ * group, so it takes only the props common to both.
+ */
+type ToggleGroupStyleArgs = Pick<ComponentProps<typeof ToggleGroup>, "variant" | "size" | "orientation" | "spacing">;
+
+function renderToggleGroup(args: ToggleGroupStyleArgs) {
   return (
     <ToggleGroup {...args} defaultValue={["left"]} type="multiple">
       <ToggleGroupItem value="left" aria-label="Align left">

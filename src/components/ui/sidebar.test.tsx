@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock useIsMobile before importing sidebar components so that the hook never
 // calls window.matchMedia (not implemented in jsdom).
-const mockUseIsMobile = vi.hoisted(() => vi.fn<[], boolean>());
+const mockUseIsMobile = vi.hoisted(() => vi.fn<() => boolean>());
 
 vi.mock("@/hooks/use-mobile", () => ({
   useIsMobile: mockUseIsMobile,

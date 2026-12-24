@@ -175,17 +175,17 @@ describe("DataAppShell — zones", () => {
 
     // Catch inside the component — React 19 routes render errors through
     // onUncaughtError instead of rethrowing them out of the render call.
-    let caught: Error | null = null;
+    const caught: Error[] = [];
     function ThrowingProbe() {
       try {
         useDataAppShell();
       } catch (error) {
-        caught = error as Error;
+        if (error instanceof Error) caught.push(error);
       }
       return null;
     }
     render(<ThrowingProbe />);
-    expect(caught?.message).toMatch(/within a DataAppShell/);
+    expect(caught[0]?.message).toMatch(/within a DataAppShell/);
   });
 
   it("hideNavOnCollapse removes the nav zone and offers a floating expand button", () => {

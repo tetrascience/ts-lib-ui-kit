@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -207,7 +207,7 @@ describe("KIT_SHIKI_LANGUAGES", () => {
 
 describe("module activation and the window guard", () => {
   it("does nothing to the DOM when there is no window", () => {
-    vi.stubGlobal("window");
+    vi.stubGlobal("window", undefined);
     try {
       expect(() => installUiKitDomShims()).not.toThrow();
     } finally {

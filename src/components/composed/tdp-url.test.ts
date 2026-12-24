@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { getTdpBaseUrlFromReferrer, buildTdpUrl, navigateToTdpUrl, tdpPaths } from "./tdp-url";
 
+import type { MockInstance } from "vitest";
+
 describe("getTdpBaseUrlFromReferrer", () => {
   beforeEach(() => {
     // Reset document.referrer between tests
@@ -112,7 +114,7 @@ describe("buildTdpUrl", () => {
 });
 
 describe("navigateToTdpUrl", () => {
-  let windowOpenSpy: ReturnType<typeof vi.spyOn>;
+  let windowOpenSpy: MockInstance<typeof window.open>;
   let postMessageSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {

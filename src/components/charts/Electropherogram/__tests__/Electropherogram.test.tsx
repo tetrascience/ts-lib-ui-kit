@@ -43,6 +43,13 @@ async function render(element: React.ReactElement) {
 
 const lastCall = (): VizCall => viz.calls[viz.calls.length - 1];
 
+/** The rows of a chart draw. The kit's charts hand Viz an array of row objects. */
+function rowsOf(data: VizData): readonly Record<string, unknown>[] {
+  const isRows = (value: VizData): value is readonly Record<string, unknown>[] => Array.isArray(value);
+  if (!isRows(data)) throw new Error("Expected the chart data to be an array of rows");
+  return data;
+}
+
 afterEach(() => {
   act(() => roots.forEach(({ root }) => root.unmount()));
   roots.length = 0;
@@ -112,17 +119,17 @@ describe("Electropherogram", () => {
 
   it("labels each position with the base the item states, not the one its peaks suggest", async () => {
     await render(<Electropherogram data={[{ position: 5, base: "G", peakA: 90, peakT: 5, peakG: 5, peakC: 5 }]} />);
-    expect(lastCall().data[0]).toMatchObject({ letterG: "G", letterA: "" });
+    expect(rowsOf(lastCall().data)[0]).toMatchObject({ letterG: "G", letterA: "" });
   });
 
   it("infers the base from the tallest peak when the item states none", async () => {
     await render(<Electropherogram data={[{ position: 5, peakA: 5, peakT: 5, peakG: 40, peakC: 5 }]} />);
-    expect(lastCall().data[0]).toMatchObject({ letterG: "G" });
+    expect(rowsOf(lastCall().data)[0]).toMatchObject({ letterG: "G" });
   });
 
   it("leaves a position unlabelled when every peak is equal", async () => {
     await render(<Electropherogram data={[{ position: 5, peakA: 10, peakT: 10, peakG: 10, peakC: 10 }]} />);
-    expect(lastCall().data[0]).toMatchObject({ letterA: "", letterT: "", letterG: "", letterC: "" });
+    expect(rowsOf(lastCall().data)[0]).toMatchObject({ letterA: "", letterT: "", letterG: "", letterC: "" });
   });
 
   it("sets position ticks at the interval the caller asks for", async () => {

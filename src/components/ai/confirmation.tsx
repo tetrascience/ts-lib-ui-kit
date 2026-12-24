@@ -113,7 +113,8 @@ export { ConfirmationTitleWithRef as ConfirmationTitle };
 // ConfirmationCode — monospace command/code block
 // ---------------------------------------------------------------------------
 
-export type ConfirmationCodeProps = ComponentProps<typeof CodeBlock>;
+// `code` and `language` are derived from `children` and fixed to bash, so they are not accepted.
+export type ConfirmationCodeProps = Omit<ComponentProps<typeof CodeBlock>, "code" | "language">;
 
 const ConfirmationCode = ({ className, children, ...props }: ConfirmationCodeProps) => (
   <CodeBlock className={cn(className)} {...props} language="bash" code={children?.toString() ?? ""} />

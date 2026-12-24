@@ -7,6 +7,7 @@ import { Chat } from "./Chat";
 import type { ChatMessage, ChatProps } from "./Chat";
 import type { AttachmentData } from "@/components/ai/attachments";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { LanguageModelUsage } from "ai";
 
 import {
   Attachment,
@@ -344,7 +345,7 @@ const AttachmentsHeader = () => {
   return (
     <Attachments variant="inline">
       {files.map((file) => (
-        <Attachment data={file} key={file.id} onRemove={() => remove(file.id)} variant="inline">
+        <Attachment data={file} key={file.id} onRemove={() => remove(file.id)}>
           <AttachmentPreview />
           <AttachmentInfo />
           <AttachmentRemove />
@@ -757,12 +758,14 @@ const MOCK_ATTACHMENTS: AttachmentData[] = [
     id: "doc-1",
     filename: "earnings-report.pdf",
     mediaType: "application/pdf",
+    url: "./earnings-report.pdf",
   },
   {
     type: "file",
     id: "doc-2",
     filename: "notes.txt",
     mediaType: "text/plain",
+    url: "./notes.txt",
   },
 ];
 
@@ -1074,6 +1077,16 @@ interface LiveUsage {
   outputTokens: number;
   reasoningTokens: number;
 }
+
+/** The running totals in the shape `Context` takes: the AI SDK's `LanguageModelUsage`. */
+const toLanguageModelUsage = ({ inputTokens, outputTokens, reasoningTokens }: LiveUsage): LanguageModelUsage => ({
+  inputTokens,
+  inputTokenDetails: { noCacheTokens: inputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  outputTokens,
+  outputTokenDetails: { textTokens: outputTokens, reasoningTokens },
+  totalTokens: inputTokens + outputTokens + reasoningTokens,
+  reasoningTokens,
+});
 
 const InteractiveFullDemo = () => {
   const [turns, setTurns] = useState<FullTurn[]>([]);
@@ -1590,7 +1603,7 @@ const InteractiveFullDemo = () => {
               </PromptInputSelect>
             </PromptInputTools>
             <div className="flex items-center gap-1">
-              <Context maxTokens={MAX_CONTEXT_TOKENS} usage={usage} usedTokens={totalUsed}>
+              <Context maxTokens={MAX_CONTEXT_TOKENS} usage={toLanguageModelUsage(usage)} usedTokens={totalUsed}>
                 <ContextTrigger />
                 <ContextContent>
                   <ContextContentHeader />

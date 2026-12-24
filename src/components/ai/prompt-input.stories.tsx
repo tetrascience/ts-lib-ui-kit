@@ -45,6 +45,7 @@ import {
   usePromptInputAttachments,
   usePromptInputReferencedSources,
   type PromptInputMessage,
+  type PromptInputProps,
 } from "./prompt-input";
 import { SpeechInput } from "./speech-input";
 import { Suggestion, Suggestions } from "./suggestion";
@@ -75,7 +76,7 @@ const AttachmentsHeader = () => {
   return (
     <Attachments variant="inline">
       {files.map((file) => (
-        <Attachment data={file} key={file.id} onRemove={() => remove(file.id)} variant="inline">
+        <Attachment data={file} key={file.id} onRemove={() => remove(file.id)}>
           <AttachmentPreview />
           <AttachmentInfo />
           <AttachmentRemove />
@@ -141,8 +142,8 @@ const ReferencedSourcesPanel = () => {
             sourceId: "doc-1",
             title: "Protocol",
             type: "source-document",
-            url: "https://example.test/protocol",
-          } as Parameters<typeof referencedSources.add>[0])
+            mediaType: "application/pdf",
+          })
         }
       >
         Add source
@@ -155,15 +156,15 @@ const ReferencedSourcesPanel = () => {
               sourceId: "doc-2",
               title: "Batch",
               type: "source-document",
-              url: "https://example.test/batch",
+              mediaType: "application/pdf",
             },
             {
               sourceId: "doc-3",
               title: "Result",
               type: "source-document",
-              url: "https://example.test/result",
+              mediaType: "application/pdf",
             },
-          ] as Parameters<typeof referencedSources.add>[0])
+          ])
         }
       >
         Add source list
@@ -192,7 +193,17 @@ const MODELS = [
 // Meta
 // ---------------------------------------------------------------------------
 
-const meta: Meta = {
+/** Spy callbacks individual stories pass through `args` so they show in the Actions panel. */
+interface StoryArgs {
+  onSubmit: PromptInputProps["onSubmit"];
+  onStop?: () => void;
+  onError?: PromptInputProps["onError"];
+  onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  onCustomAction?: () => void;
+}
+
+const meta: Meta<StoryArgs> = {
   title: "AI Elements/Input/Prompt Input",
   parameters: {
     layout: "padded",
@@ -202,7 +213,7 @@ const meta: Meta = {
 
 export default meta;
 
-type Story = StoryObj;
+type Story = StoryObj<StoryArgs>;
 
 // ---------------------------------------------------------------------------
 // Stories
@@ -550,7 +561,7 @@ export const EnterKeySubmit: Story = {
     const [text, setText] = useState("");
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputBody>
             <PromptInputTextarea onChange={(e) => setText(e.target.value)} placeholder="Ask anything..." value={text} />
           </PromptInputBody>
@@ -588,7 +599,7 @@ export const ShiftEnterNewline: Story = {
     const [text, setText] = useState("");
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputBody>
             <PromptInputTextarea onChange={(e) => setText(e.target.value)} placeholder="Ask anything..." value={text} />
           </PromptInputBody>
@@ -624,13 +635,13 @@ export const StreamingStopCallback: Story = {
   },
   render: (args) => (
     <PromptCard className="max-w-2xl">
-      <PromptInput onSubmit={fn() as unknown as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+      <PromptInput onSubmit={fn()}>
         <PromptInputBody>
           <PromptInputTextarea onChange={() => {}} placeholder="Ask anything..." value="Computing..." />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools />
-          <PromptInputSubmit onStop={args.onStop as () => void} status="streaming" />
+          <PromptInputSubmit onStop={args.onStop} status="streaming" />
         </PromptInputFooter>
       </PromptInput>
     </PromptCard>
@@ -684,11 +695,7 @@ export const FileValidationMaxSize: Story = {
   },
   render: (args) => (
     <PromptCard className="max-w-2xl">
-      <PromptInput
-        maxFileSize={100}
-        onError={args.onError as (err: { code: string; message: string }) => void}
-        onSubmit={() => {}}
-      >
+      <PromptInput maxFileSize={100} onError={args.onError} onSubmit={() => {}}>
         <PromptInputBody>
           <PromptInputTextarea onChange={() => {}} placeholder="Ask anything..." value="" />
         </PromptInputBody>
@@ -721,11 +728,7 @@ export const FileAcceptTypeValidation: Story = {
   },
   render: (args) => (
     <PromptCard className="max-w-2xl">
-      <PromptInput
-        accept="image/*"
-        onError={args.onError as (err: { code: string; message: string }) => void}
-        onSubmit={() => {}}
-      >
+      <PromptInput accept="image/*" onError={args.onError} onSubmit={() => {}}>
         <PromptInputBody>
           <PromptInputTextarea onChange={() => {}} placeholder="Ask anything..." value="" />
         </PromptInputBody>
@@ -757,12 +760,7 @@ export const MaxFilesValidation: Story = {
   },
   render: (args) => (
     <PromptCard className="max-w-2xl">
-      <PromptInput
-        maxFiles={2}
-        multiple
-        onError={args.onError as (err: { code: string; message: string }) => void}
-        onSubmit={() => {}}
-      >
+      <PromptInput maxFiles={2} multiple onError={args.onError} onSubmit={() => {}}>
         <PromptInputBody>
           <PromptInputTextarea onChange={() => {}} placeholder="Ask anything..." value="" />
         </PromptInputBody>
@@ -802,7 +800,7 @@ export const BackspaceRemovesAttachment: Story = {
     };
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputHeader>
             <AttachmentCount />
           </PromptInputHeader>
@@ -847,7 +845,7 @@ export const PasteFileIntoTextarea: Story = {
     };
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputHeader>
             <AttachmentCount />
           </PromptInputHeader>
@@ -971,14 +969,7 @@ export const ProviderFileValidation: Story = {
   render: (args) => (
     <PromptInputProvider>
       <PromptCard className="max-w-2xl">
-        <PromptInput
-          accept="image/*"
-          maxFileSize={50}
-          maxFiles={1}
-          multiple
-          onError={args.onError as (err: { code: string; message: string }) => void}
-          onSubmit={() => {}}
-        >
+        <PromptInput accept="image/*" maxFileSize={50} maxFiles={1} multiple onError={args.onError} onSubmit={() => {}}>
           <PromptInputHeader>
             <AttachmentCount />
           </PromptInputHeader>
@@ -1073,11 +1064,7 @@ export const BlobAttachmentSubmitConversion: Story = {
   },
   render: (args) => (
     <PromptCard className="max-w-2xl">
-      <PromptInput
-        accept="text/plain"
-        onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}
-        syncHiddenInput
-      >
+      <PromptInput accept="text/plain" onSubmit={args.onSubmit} syncHiddenInput>
         <PromptInputHeader>
           <AttachmentCount />
         </PromptInputHeader>
@@ -1282,11 +1269,11 @@ export const KeyboardSubmitGuards: Story = {
     const [text, setText] = useState("");
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputBody>
             <PromptInputTextarea
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={args.onKeyDown as React.KeyboardEventHandler<HTMLTextAreaElement>}
+              onKeyDown={args.onKeyDown}
               placeholder="Guarded prompt..."
               value={text}
             />
@@ -1324,7 +1311,7 @@ export const CompositionAndDisabledSubmitGuards: Story = {
     const [text, setText] = useState("");
     return (
       <PromptCard className="max-w-2xl">
-        <PromptInput onSubmit={args.onSubmit as (msg: PromptInputMessage, e: React.FormEvent<HTMLFormElement>) => void}>
+        <PromptInput onSubmit={args.onSubmit}>
           <PromptInputBody>
             <PromptInputTextarea
               onChange={(e) => setText(e.target.value)}
@@ -1407,7 +1394,7 @@ export const ErrorSubmitClick: Story = {
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools />
-          <PromptInputSubmit onClick={args.onClick as React.MouseEventHandler<HTMLButtonElement>} status="error" />
+          <PromptInputSubmit onClick={args.onClick} status="error" />
         </PromptInputFooter>
       </PromptInput>
     </PromptCard>
@@ -1447,9 +1434,7 @@ export const WrapperPrimitives: Story = {
               <PromptInputActionMenu>
                 <PromptInputActionMenuTrigger tooltip="More actions" />
                 <PromptInputActionMenuContent>
-                  <PromptInputActionMenuItem onSelect={args.onCustomAction as () => void}>
-                    Custom action
-                  </PromptInputActionMenuItem>
+                  <PromptInputActionMenuItem onSelect={args.onCustomAction}>Custom action</PromptInputActionMenuItem>
                 </PromptInputActionMenuContent>
               </PromptInputActionMenu>
             </PromptInputTools>
@@ -1533,9 +1518,7 @@ export const ScreenshotActionAddsAttachment: Story = {
             <PromptInputActionMenu>
               <PromptInputActionMenuTrigger tooltip="Capture tools" />
               <PromptInputActionMenuContent>
-                <PromptInputActionMenuItem onSelect={args.onCustomAction as () => void}>
-                  Custom action
-                </PromptInputActionMenuItem>
+                <PromptInputActionMenuItem onSelect={args.onCustomAction}>Custom action</PromptInputActionMenuItem>
                 <PromptInputActionAddScreenshot
                   label="Prevent screenshot"
                   onSelect={(event) => event.preventDefault()}

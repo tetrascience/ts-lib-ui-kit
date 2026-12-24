@@ -1,4 +1,3 @@
-import * as React from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { PlateMapActionsMenu } from "./PlateMapActionsMenu";

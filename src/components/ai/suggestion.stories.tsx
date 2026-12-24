@@ -12,7 +12,12 @@ const defaultSuggestions = [
   "What is the tallest mountain?",
 ];
 
-const meta: Meta = {
+/** Spy callbacks individual stories pass through `args` so they show in the Actions panel. */
+interface StoryArgs {
+  onSelect?: (suggestion: string) => void;
+}
+
+const meta: Meta<StoryArgs> = {
   title: "AI Elements/Input/Suggestion",
   parameters: {
     layout: "padded",
@@ -22,7 +27,7 @@ const meta: Meta = {
 
 export default meta;
 
-type Story = StoryObj;
+type Story = StoryObj<StoryArgs>;
 
 export const Default: Story = {
   render: () => (
@@ -99,7 +104,7 @@ export const CustomChildren: Story = {
   },
   render: (args) => (
     <Suggestions className="px-0">
-      <Suggestion suggestion="Run protocol" onClick={args.onSelect as (suggestion: string) => void}>
+      <Suggestion suggestion="Run protocol" onClick={args.onSelect}>
         <span>Protocol</span>
         <span>run</span>
       </Suggestion>

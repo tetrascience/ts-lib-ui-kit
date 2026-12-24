@@ -257,7 +257,9 @@ describe("Tree typeahead", () => {
     // buffer lapses the highlight lingers in a fading state, and is removed once the fade is over.
     flushSync(() => vi.advanceTimersByTime(650));
     expect(matches()).toEqual([["drafts", "Dr"]]);
-    expect(container.querySelector('[data-slot="tree-item-typeahead-match"]')?.dataset.state).toBe("fading");
+    expect(container.querySelector<HTMLElement>('[data-slot="tree-item-typeahead-match"]')?.dataset.state).toBe(
+      "fading",
+    );
     flushSync(() => vi.advanceTimersByTime(1000));
     expect(matches()).toEqual([]);
   });

@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
-export type SourcesProps = ComponentProps<"div">;
+export type SourcesProps = ComponentProps<typeof Collapsible>;
 
 const Sources = ({ className, ...props }: SourcesProps) => (
   <Collapsible className={cn("not-prose mb-4 text-primary text-xs", className)} {...props} />

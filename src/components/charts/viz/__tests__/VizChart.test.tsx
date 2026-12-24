@@ -42,7 +42,7 @@ afterAll(() => {
 });
 
 const roots: { root: Root; container: HTMLElement }[] = [];
-const spec: ChartSpec = { layers: [{ kind: "line", aes: { x: "x", y: "y" } }] };
+const spec: ChartSpec = { id: "chart", layers: [{ id: "line", kind: "line", aes: { x: "x", y: "y" } }] };
 
 async function render(props: Partial<VizChartProps>) {
   const container = document.createElement("div");

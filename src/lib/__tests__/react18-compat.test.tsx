@@ -181,7 +181,7 @@ describe("inertProp", () => {
   it.runIf(!IS_REACT_18)("passes the boolean through on React 19", () => {
     expect(inertProp(true)).toEqual({ inert: true });
     expect(inertProp(false)).toEqual({ inert: false });
-    expect(inertProp()).toEqual({ inert: undefined });
+    expect(inertProp(undefined)).toEqual({ inert: undefined });
   });
 
   it("applies the attribute in the DOM on the running React version", () => {
@@ -220,7 +220,7 @@ describe("inertProp", () => {
       const compat = await import("../react18-compat");
       expect(compat.inertProp(true)).toEqual({ inert: "" });
       expect(compat.inertProp(false)).toEqual({ inert: undefined });
-      expect(compat.inertProp()).toEqual({ inert: undefined });
+      expect(compat.inertProp(undefined)).toEqual({ inert: undefined });
     });
   });
 });

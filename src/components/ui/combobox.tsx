@@ -57,7 +57,7 @@ function ComboboxInput({
   showClear = false,
   size,
   ...props
-}: ComboboxPrimitive.Input.Props & {
+}: Omit<ComboboxPrimitive.Input.Props, "size"> & {
   showTrigger?: boolean;
   showClear?: boolean;
   /** Shared control scale (SW-2591): xs 24 / sm 28 / default 32 / lg 36. */

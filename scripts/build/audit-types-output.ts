@@ -32,7 +32,7 @@ function typesTargets(entry: unknown): string[] {
 
 function patternToRegExp(pattern: string): RegExp {
   const escaped = pattern.replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`);
-  return new RegExp(`^${escaped.replace("*", "[^/]+")}$`);
+  return new RegExp(`^${escaped.replaceAll("*", "[^/]+")}$`);
 }
 
 export function auditTypesOutput(packageDir: string): string[] {

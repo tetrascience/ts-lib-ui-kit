@@ -1,4 +1,5 @@
 import * as React from "react";
+import * as ReactDOM from "react-dom";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -830,6 +831,217 @@ describe("DataTable controlled column order", () => {
   it("internal column order state — no crash when no columnOrder provided", () => {
     render(<DataTable columns={personColumns} data={personData} enableColumnReorder />);
     expect(container.querySelector("[data-slot='data-table']")).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — state that is switched off or reset after first render
+// ---------------------------------------------------------------------------
+
+describe("DataTable state reset", () => {
+  const headerTexts = () =>
+    [...container.querySelectorAll("th[data-slot='table-head']")].map((th) => th.textContent?.trim());
+
+  it("restores the definition order when columnOrder goes back to empty", () => {
+    render(<DataTable columns={personColumns} data={personData} columnOrder={["score", "name"]} />);
+    expect(headerTexts()).toEqual(["Score", "Name"]);
+
+    render(<DataTable columns={personColumns} data={personData} columnOrder={[]} />);
+    expect(headerTexts()).toEqual(["Name", "Score"]);
+  });
+
+  it("restores the data order when enableSorting is switched off after a sort", () => {
+    const data = [
+      { id: 1, name: "Bob", score: 2 },
+      { id: 2, name: "Carol", score: 3 },
+      { id: 3, name: "Alice", score: 1 },
+    ];
+    render(<DataTable columns={personColumns} data={data} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["Alice", "Bob", "Carol"]);
+
+    render(<DataTable columns={personColumns} data={data} />);
+    expect(firstColumnCells()).toEqual(["Bob", "Carol", "Alice"]);
+  });
+
+  it("shows hidden columns again when enableColumnVisibility is switched off", () => {
+    function HideScore() {
+      const { table } = useDataTable<Person>();
+      return (
+        <button type="button" data-testid="hide" onClick={() => table.getColumn("score")?.toggleVisibility(false)}>
+          hide
+        </button>
+      );
+    }
+    render(
+      <DataTable columns={personColumns} data={personData} enableColumnVisibility>
+        <HideScore />
+      </DataTable>,
+    );
+    flushSync(() => container.querySelector<HTMLElement>("[data-testid='hide']")!.click());
+    expect(headerTexts()).toEqual(["Name"]);
+
+    render(
+      <DataTable columns={personColumns} data={personData}>
+        <HideScore />
+      </DataTable>,
+    );
+    expect(headerTexts()).toEqual(["Name", "Score"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — table instance identity
+// ---------------------------------------------------------------------------
+
+describe("DataTable table reference", () => {
+  const captureTableInto = (seen: unknown[]) =>
+    function Capture() {
+      const { table } = useDataTable<Person>();
+      seen.push(table);
+      return null;
+    };
+
+  it("keeps the same table object across renders that change no data, columns or state", () => {
+    const seen: unknown[] = [];
+    const Capture = captureTableInto(seen);
+    const ui = (className: string) => (
+      <DataTable columns={personColumns} data={personData} enableSorting className={className}>
+        <Capture />
+      </DataTable>
+    );
+    render(ui("a"));
+    render(ui("b"));
+    render(ui("c"));
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(seen).size).toBe(1);
+  });
+
+  it("does not loop when a child effect depends on table and sets parent state", () => {
+    let effectRuns = 0;
+    function Report({ onCount }: { onCount: (rows: Person[]) => void }) {
+      const { table } = useDataTable<Person>();
+      React.useEffect(() => {
+        effectRuns += 1;
+        onCount(table.getRowModel().rows.map((r) => r.original));
+      }, [table, onCount]);
+      return null;
+    }
+    function Parent() {
+      const [rows, setRows] = React.useState<Person[]>([]);
+      return (
+        <DataTable columns={personColumns} data={personData} className={`n-${rows.length}`}>
+          <Report onCount={setRows} />
+        </DataTable>
+      );
+    }
+    render(<Parent />);
+    expect(effectRuns).toBeLessThanOrEqual(2);
+  });
+
+  it("gives a new table object when the sort state changes", () => {
+    const seen: unknown[] = [];
+    const Capture = captureTableInto(seen);
+    render(
+      <DataTable columns={personColumns} data={personData} enableSorting>
+        <Capture />
+      </DataTable>,
+    );
+    const before = seen.at(-1);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(seen.at(-1)).not.toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — default sort function
+// ---------------------------------------------------------------------------
+
+describe("DataTable default sort function", () => {
+  interface Assay {
+    id: number;
+    ic50: string;
+  }
+  const assayColumns: DataTableColumnDef<Assay>[] = [{ id: "ic50", accessorKey: "ic50", header: "IC50" }];
+  const values = ["0.9", "0.15", "0.25", "1.5"];
+
+  it("sorts decimal strings in a table of ten rows or fewer as v1.2.x did", () => {
+    render(<DataTable columns={assayColumns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["0.15", "0.25", "0.9", "1.5"]);
+  });
+
+  it("keeps a column's own sortFn in a small table", () => {
+    const columns: DataTableColumnDef<Assay>[] = [{ ...assayColumns[0]!, sortFn: "alphanumeric" }];
+    render(<DataTable columns={columns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["0.9", "0.15", "0.25", "1.5"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — header templates inside a sortable header
+// ---------------------------------------------------------------------------
+
+describe("DataTable sortable header templates", () => {
+  const withHeader = (header: () => React.ReactNode): DataTableColumnDef<Person>[] => [
+    { id: "name", accessorKey: "name", header },
+  ];
+
+  it("sorts when a focusable tooltip trigger around the label is clicked", () => {
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <span tabIndex={0} data-testid="trigger">
+            Name
+          </span>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    flushSync(() => container.querySelector<HTMLElement>("[data-testid='trigger']")!.click());
+    expect(ariaSorts()).toEqual(["ascending"]);
+  });
+
+  it("puts no overlay over the label, so a hover reaches a tooltip trigger", () => {
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <span title="Half-maximal">Name</span>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    expect(sortButtons()[0]!.className).not.toContain("after:");
+    expect(sortButtons()[0]!.parentElement!.className).not.toContain("relative");
+  });
+
+  it("sorts once when the sort button is clicked", () => {
+    render(<DataTable columns={personColumns} data={personData} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(ariaSorts()).toEqual(["ascending", "none"]);
+  });
+
+  it("does not sort on a click that bubbles from a portal the header opened", () => {
+    function Popup() {
+      return ReactDOM.createPortal(<span data-testid="popup">menu item</span>, document.body);
+    }
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <>
+            Name
+            <Popup />
+          </>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    flushSync(() => document.querySelector<HTMLElement>("[data-testid='popup']")!.click());
+    expect(ariaSorts()).toEqual(["none"]);
   });
 });
 

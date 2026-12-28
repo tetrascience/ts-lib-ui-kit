@@ -70,6 +70,24 @@ const columns: DataTableColumnDef<Row>[] = [{ accessorKey: "name", header: "Name
 | `table.getIsSomeRowsSelected()` for "partly" | `table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected()`. It is now true when all are selected |
 | `sortingFn`, `column.getSortingFn()`         | `sortFn`, `column.getSortFn()`                                                                         |
 
+### `table` is a new object when the table changes
+
+In v1.2.x `useDataTable().table` was one object for the life of the DataTable. In v9 it is a new
+object whenever the data, the columns, `getRowId` or the table state changes, so an effect that
+lists `table` as a dependency re-runs on each of those. Depend on the state you read instead:
+
+```tsx
+const { table } = useDataTable<Row>();
+const { rowSelection } = table.state;
+useEffect(() => {
+  onSelect(table.getSelectedRowModel().rows.map((row) => row.original));
+  // `table` is left out: it also changes on a sort or a page change.
+}, [rowSelection, onSelect]);
+```
+
+Pass `columns`, `data` and `getRowId` as stable references (module constants, `useMemo`,
+`useCallback`). An inline value gives a new `table` on every render.
+
 ### Only the registered TanStack features are available
 
 v8 bundled every feature. v9 exposes an API only when its feature is registered, and the DataTable
@@ -93,8 +111,10 @@ icon, named by the header label. Before, only a mouse could sort.
 - The `<th>` carries `aria-sort`: `ascending` or `descending` on the sorted column, `none` on the
   other sortable columns, and no attribute on a column that cannot sort.
 - The label is outside the button, so a `header` template that renders its own control stays valid
-  markup. A click on that control no longer sorts the column. In v1.2.x it bubbled to the sort
-  handler.
+  markup. A click on a link, button, input, select or textarea in the template no longer sorts the
+  column. In v1.2.x it bubbled to the sort handler.
+- A tooltip trigger around the label still works as before: hovering opens the tooltip, and
+  clicking the label sorts.
 - In tests, select the button by role (`getByRole("button", { name: "Name" })`) or by
   `[data-slot="data-table-sort"]`.
 

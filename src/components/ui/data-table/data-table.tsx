@@ -85,6 +85,9 @@ declare module "@tanstack/react-table" {
  *
  * Defined once at module scope: `useTable` needs a stable `features` object.
  */
+/** v8 sampled the rows after this index to choose an automatic sort function. */
+const AUTO_SORT_SAMPLE_OFFSET = 10;
+
 const dataTableFeatures = tableFeatures({
   columnOrderingFeature,
   columnSizingFeature,
@@ -266,6 +269,10 @@ function DraggableHeader<TData extends RowData>({
 // Shared header / body renderers (extracted to reduce cognitive complexity)
 // ---------------------------------------------------------------------------
 
+const SORT_BUTTON_SELECTOR = "[data-slot='data-table-sort']";
+/** Controls a `header` template may render that have their own click action. */
+const HEADER_CONTROL_SELECTOR = "a, button, input, select, textarea";
+
 interface SortableHeaderContentProps {
   header: Header<DataTableFeatures, RowData, unknown>;
   enableSorting: boolean;
@@ -288,17 +295,7 @@ function SortableHeaderContent({
   const isNumeric = numericColumns.has(header.column.id);
 
   const label = (
-    <span
-      id={canSort ? labelId : undefined}
-      className={cn(
-        "min-w-0",
-        truncate && "truncate",
-        // Lifts a header template's own controls above the sort button's
-        // stretched hit area, so they stay clickable and do not sort.
-        canSort &&
-          "[&_:is(a,button,input,select,textarea,[tabindex])]:relative [&_:is(a,button,input,select,textarea,[tabindex])]:z-10",
-      )}
-    >
+    <span id={canSort ? labelId : undefined} className={cn("min-w-0", truncate && "truncate")}>
       {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
     </span>
   );
@@ -307,15 +304,36 @@ function SortableHeaderContent({
     return <div className={cn("flex items-center gap-1 min-w-0", isNumeric && "flex-row-reverse")}>{label}</div>;
   }
 
-  // A native button, so the header is in the tab order and Enter and Space sort
-  // the column. It holds only the icon and takes its name from the label beside
-  // it, because a `header` template may render its own controls and a button
-  // must not contain another interactive element. Its `::after` stretches over
-  // the whole header content, so a click on the label sorts as well. The sort
-  // state itself is announced by `aria-sort` on the `<th>`.
+  const toggleSorting = header.column.getToggleSortingHandler();
+
+  // The click handler is on the wrapper, so a click on the label sorts, and so
+  // does a click on a tooltip trigger wrapped around it. Two kinds of click are
+  // left alone: one on a control the `header` template rendered, which has its
+  // own action, and one that only reaches here through React from a portal the
+  // template opened (a menu or popover), which is not inside the header at all.
+  const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    const control = target.closest(HEADER_CONTROL_SELECTOR);
+    if (control && event.currentTarget.contains(control) && !control.matches(SORT_BUTTON_SELECTOR)) return;
+    toggleSorting?.(event);
+  };
+
+  // The button puts the header in the tab order, and Enter and Space on it
+  // sort: a native button turns both into a click, which bubbles to the wrapper.
+  // It holds only the icon and takes its name from the label beside it, because
+  // a `header` template may render its own controls and a button must not
+  // contain another interactive element. The sort state itself is announced by
+  // `aria-sort` on the `<th>`. `role="presentation"` marks the wrapper as a
+  // plain container that only catches the clicks of what is inside it.
   return (
     <div
-      className={cn("group/sort relative flex items-center gap-1 min-w-0 select-none", isNumeric && "flex-row-reverse")}
+      role="presentation"
+      className={cn(
+        "group/sort flex items-center gap-1 min-w-0 cursor-pointer select-none",
+        isNumeric && "flex-row-reverse",
+      )}
+      onClick={handleClick}
     >
       {label}
       <button
@@ -323,11 +341,9 @@ function SortableHeaderContent({
         data-slot="data-table-sort"
         aria-labelledby={labelId}
         className={cn(
-          "shrink-0 cursor-pointer rounded-sm after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          !sorted &&
-            "[&>svg]:opacity-0 group-hover/sort:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 [&>svg]:transition-opacity",
+          "shrink-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          !sorted && "opacity-0 group-hover/sort:opacity-100 focus-visible:opacity-100 transition-opacity",
         )}
-        onClick={header.column.getToggleSortingHandler()}
       >
         {sorted === "asc" ? (
           <ArrowUpIcon className="size-3.5 text-foreground" />
@@ -1087,27 +1103,66 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     [columnOrder, onColumnOrderChange],
   );
 
-  const table = useTable({
-    features: dataTableFeatures,
-    data: filteredData,
-    // v9 column definitions are invariant in their value type and the table
-    // options take the `unknown` form, so the caller's `TValue` is widened here.
-    columns: columns as readonly DataTableColumnDef<TData>[],
-    getRowId,
-    state: {
-      ...(enableSorting ? { sorting } : {}),
-      ...(enableColumnVisibility ? { columnVisibility } : {}),
-      ...(columnOrder.length > 0 ? { columnOrder } : {}),
+  // A key that is switched off is passed as `undefined`, not left out: v9 then
+  // resolves it to the table's initial state. A missing key would fall back to
+  // the table's own copy of the last controlled value, so an order reset to
+  // `[]`, or sorting switched off after a sort, would keep showing the old state.
+  const tableState = React.useMemo(
+    () => ({
+      sorting: enableSorting ? sorting : undefined,
+      columnVisibility: enableColumnVisibility ? columnVisibility : undefined,
+      columnOrder: columnOrder.length > 0 ? columnOrder : undefined,
       ...(enablePagination ? { pagination } : {}),
-    },
-    onSortingChange: enableSorting ? setSorting : undefined,
-    onPaginationChange: handlePaginationChange,
-    onColumnVisibilityChange: handleVisibilityChange,
-    onColumnOrderChange: handleColumnOrderChange,
-    // The paginated row model is always registered, so without pagination the
-    // table must be told not to slice rows into its default page of ten.
-    manualPagination: !enablePagination,
-  });
+    }),
+    [enableSorting, sorting, enableColumnVisibility, columnVisibility, columnOrder, enablePagination, pagination],
+  );
+
+  // v8 chose a column's automatic sort function from the rows after the first
+  // ten, so a table of ten rows or fewer always sorted with `basic`. v9 samples
+  // the first ten and would pick `alphanumeric` for decimal strings, which
+  // orders "0.9" before "0.15". Keeping the v8 choice keeps the v1.2.x order.
+  const isSmallTable = filteredData.length <= AUTO_SORT_SAMPLE_OFFSET;
+  const defaultColumn = React.useMemo(
+    () => ({ sortFn: isSmallTable ? ("basic" as const) : ("auto" as const) }),
+    [isSmallTable],
+  );
+
+  // Memoized because `useTable` returns a new `table` object whenever the
+  // options object changes. With stable options, `table` changes only with the
+  // data, the columns, `getRowId` or the table state.
+  const tableOptions = React.useMemo(
+    () => ({
+      features: dataTableFeatures,
+      data: filteredData,
+      // v9 column definitions are invariant in their value type and the table
+      // options take the `unknown` form, so the caller's `TValue` is widened here.
+      columns: columns as readonly DataTableColumnDef<TData>[],
+      defaultColumn,
+      getRowId,
+      state: tableState,
+      onSortingChange: enableSorting ? setSorting : undefined,
+      onPaginationChange: handlePaginationChange,
+      onColumnVisibilityChange: handleVisibilityChange,
+      onColumnOrderChange: handleColumnOrderChange,
+      // The paginated row model is always registered, so without pagination the
+      // table must be told not to slice rows into its default page of ten.
+      manualPagination: !enablePagination,
+    }),
+    [
+      filteredData,
+      columns,
+      defaultColumn,
+      getRowId,
+      tableState,
+      enableSorting,
+      handlePaginationChange,
+      handleVisibilityChange,
+      handleColumnOrderChange,
+      enablePagination,
+    ],
+  );
+
+  const table = useTable(tableOptions);
 
   const setColumnLabel = React.useCallback(
     (columnId: string, label: string) => {
@@ -1130,8 +1185,8 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
 
   const hasExplicitSize = columns.some((c) => c.size != null);
 
-  // Not memoized: TanStack's table instance is a stable reference that mutates
-  // internally, so children reading table.state need fresh context on each render.
+  // Not memoized: `table` is a new object whenever the table state changes, and
+  // children reading `table.state` need that fresh object.
   const ctx = {
     table,
     columnLabels,

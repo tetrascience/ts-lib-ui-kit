@@ -81,6 +81,14 @@ Gotchas, both load-bearing for correctness:
   (the entry-key path, which Rollup — independent of the dts setting —
   canonicalizes correctly regardless of `rollupTypes`). These are
   deliberately different paths; don't try to unify them.
+- **`dts()` carries its own `exclude` and `entryRoot: "src"`.** `tsconfig.json`
+  type-checks stories and tests (UXT-105), and the plugin would otherwise take
+  its file list from there. Stories that import from `.storybook/` move the
+  plugin's inferred root to the repo root, so every declaration lands in
+  `dist/src/…` and no `"types"` path in the exports map resolves — while the
+  runtime files, and every test, are unaffected. `yarn check:types-output`
+  ([`scripts/build/audit-types-output.ts`](./scripts/build/audit-types-output.ts),
+  a step of `yarn build`) fails the build when that happens.
 - **Two categories mix file shapes.** Most `composed/` and all `charts/`
   components are directories with a barrel `index.ts` (mirrored `.d.ts`
   lands at `<Name>/index.d.ts`); most `ui/` and all `ai/`/`utils/`/`lib/`

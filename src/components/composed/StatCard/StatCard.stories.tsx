@@ -208,4 +208,7 @@ export const Small: Story = {
       expect(deltaRow.querySelector("svg")).toBeInTheDocument();
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5975" },
+  },
 };

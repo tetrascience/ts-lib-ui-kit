@@ -971,6 +971,34 @@ describe("DataTable default sort function", () => {
     expect(firstColumnCells()).toEqual(["0.15", "0.25", "0.9", "1.5"]);
   });
 
+  it("chooses the sort function from the rows after the first ten, as v1.2.x did", () => {
+    // v8 sampled row 11 onwards, saw only nulls here and used `basic`. v9
+    // samples the first ten rows and would pick `alphanumeric`.
+    const decimals = ["0.9", "0.15", "2.5", "0.25", "3.1", "1.5", "2.15", "0.8", "3.05", "0.35"];
+    const data = [...decimals, null, null].map((ic50, id) => ({ id, ic50: ic50 as string }));
+    render(<DataTable columns={assayColumns} data={data} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells().filter(Boolean)).toEqual([
+      "0.15",
+      "0.25",
+      "0.35",
+      "0.8",
+      "0.9",
+      "1.5",
+      "2.15",
+      "2.5",
+      "3.05",
+      "3.1",
+    ]);
+  });
+
+  it("uses alphanumeric when a row after the first ten holds digits in text, as v1.2.x did", () => {
+    const labels = Array.from({ length: 12 }, (_, i) => `Plate ${12 - i}`);
+    render(<DataTable columns={assayColumns} data={labels.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells().slice(0, 3)).toEqual(["Plate 1", "Plate 2", "Plate 3"]);
+  });
+
   it("keeps a column's own sortFn in a small table", () => {
     const columns: DataTableColumnDef<Assay>[] = [{ ...assayColumns[0]!, sortFn: "alphanumeric" }];
     render(<DataTable columns={columns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);

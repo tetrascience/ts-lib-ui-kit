@@ -124,7 +124,10 @@ icon, named by the header label. Before, only a mouse could sort.
 position. With it, selection follows the record when `data` is re-sorted, filtered or refetched:
 
 ```tsx
-<DataTable columns={columns} data={data} getRowId={(row) => row.id} />
+// At module scope, so the function is the same on every render.
+const getRowId = (row: Row) => row.id;
+
+<DataTable columns={columns} data={data} getRowId={getRowId} />;
 ```
 
 ### Packaging

@@ -8122,6 +8122,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/table-core@npm:^9.3.6":
+  version: 9.3.8
+  resolution: "@tanstack/table-core@npm:9.3.8"
+  dependencies:
+    "@tanstack/store": "npm:^0.11.3"
+  checksum: 10c0/28eb056ff9296b5a3a1757f1d1f21e70398b4a7bc01ca92794a16bcdb4a32f1a90db44e2b3f6f5d934b5cc9d94ac611a662af8d2bfb5a7e3528d2613042d29d5
+  languageName: node
+  linkType: hard
+
 "@techteamer/ocsp@npm:1.0.1":
   version: 1.0.1
   resolution: "@techteamer/ocsp@npm:1.0.1"
@@ -8250,6 +8259,7 @@ __metadata:
     "@tanstack/react-store": "npm:^0.11.4"
     "@tanstack/react-table": "npm:^9.3.6"
     "@tanstack/store": "npm:^0.11.3"
+    "@tanstack/table-core": "npm:^9.3.6"
     "@tetrascience-npm/request": "npm:0.4.0"
     "@tetrascience-npm/ts-connectors-sdk": "npm:^3.2.0"
     "@tetrascience-npm/ts-lib-viz": "npm:0.1.6"

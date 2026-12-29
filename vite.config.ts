@@ -52,9 +52,11 @@ export const alias = {
 // `@tanstack/table-core` is inlined with it, being a transitive dependency and
 // so never external. Their own dependencies, `@tanstack/react-store` and
 // `@tanstack/store`, do ship CJS and stay external, which is why they are
-// direct `dependencies`. `@tanstack/react-table` stays a dependency too: the
-// kit's `.d.ts` files import its types.
-const inlinedNames = new Set(["@tanstack/react-table"]);
+// direct `dependencies`. `@tanstack/react-table` and `@tanstack/table-core`
+// stay dependencies too, although their code is compiled in: the kit's `.d.ts`
+// files import types from both, and a strict install (Yarn PnP) only resolves
+// a package the kit declares.
+const inlinedNames = new Set(["@tanstack/react-table", "@tanstack/table-core"]);
 const externalNames = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)].filter(
   (name) => !inlinedNames.has(name),
 );

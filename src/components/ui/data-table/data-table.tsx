@@ -76,6 +76,67 @@ declare module "@tanstack/react-table" {
 // Table features
 // ---------------------------------------------------------------------------
 
+/** v8 sampled the rows from this index on to choose an automatic sort function. */
+const AUTO_SORT_SAMPLE_OFFSET = 10;
+const DIGIT_RUN = /\d+/;
+
+type AutoSortFnName = "datetime" | "alphanumeric" | "text" | "basic";
+
+interface LooseColumnDef {
+  sortFn?: unknown;
+  enableSorting?: boolean;
+  accessorKey?: string | number;
+  accessorFn?: (row: RowData, index: number) => unknown;
+  columns?: readonly LooseColumnDef[];
+}
+
+function readAccessor(column: LooseColumnDef): ((row: RowData, index: number) => unknown) | undefined {
+  if (column.accessorFn) return column.accessorFn;
+  const key = column.accessorKey;
+  if (key === undefined) return undefined;
+  if (typeof key !== "string" || !key.includes(".")) return (row) => (row as Record<string | number, unknown>)[key];
+  const path = key.split(".");
+  return (row) => path.reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], row);
+}
+
+/** The automatic sort function TanStack Table v8 chose for a column. */
+function v8AutoSortFn(accessor: (row: RowData, index: number) => unknown, rows: readonly RowData[]): AutoSortFnName {
+  let sawString = false;
+  for (let index = AUTO_SORT_SAMPLE_OFFSET; index < rows.length; index++) {
+    const value = accessor(rows[index]!, index);
+    if (Object.prototype.toString.call(value) === "[object Date]") return "datetime";
+    if (typeof value === "string") {
+      sawString = true;
+      if (DIGIT_RUN.test(value)) return "alphanumeric";
+    }
+  }
+  return sawString ? "text" : "basic";
+}
+
+/**
+ * Gives each column that leaves its sort function to TanStack the function v8
+ * would have chosen, so a table sorts in v1.3.0 as it did in v1.2.x.
+ *
+ * Both versions choose from sample rows, but not the same ones: v8 looked at
+ * the rows after the first ten, v9 looks at the first ten. A table of ten rows
+ * or fewer therefore always sorted with `basic` in v8, and a larger one can
+ * differ too, for example ten decimal strings followed by empty rows. Decimal
+ * strings sort numerically under `basic` and by digit group under
+ * `alphanumeric` ("0.9" before "0.15"), so the difference is visible.
+ *
+ * The name of a built-in function is set, not a function, so a column still
+ * counts as using a built-in sort.
+ */
+function withV8AutoSortFns<TColumn extends object>(columns: readonly TColumn[], rows: readonly RowData[]): TColumn[] {
+  return columns.map((column) => {
+    const def = column as LooseColumnDef;
+    if (def.columns) return { ...column, columns: withV8AutoSortFns(def.columns, rows) };
+    if (def.enableSorting === false || (def.sortFn !== undefined && def.sortFn !== "auto")) return column;
+    const accessor = readAccessor(def);
+    return accessor ? { ...column, sortFn: v8AutoSortFn(accessor, rows) } : column;
+  });
+}
+
 /**
  * The TanStack Table features the DataTable registers. TanStack Table v9 only
  * exposes the APIs of registered features, so a column definition, cell or
@@ -85,9 +146,6 @@ declare module "@tanstack/react-table" {
  *
  * Defined once at module scope: `useTable` needs a stable `features` object.
  */
-/** v8 sampled the rows after this index to choose an automatic sort function. */
-const AUTO_SORT_SAMPLE_OFFSET = 10;
-
 const dataTableFeatures = tableFeatures({
   columnOrderingFeature,
   columnSizingFeature,
@@ -961,6 +1019,9 @@ interface DataTableProps<TData extends RowData, TValue extends CellData = unknow
    * Returns a stable id for a row, such as its database key. Without it a row
    * is identified by its index, so row selection stays on a position rather
    * than a record when `data` is reordered, filtered or refetched.
+   *
+   * Pass a stable function (a module constant or `useCallback`). An inline
+   * function gives a new `useDataTable().table` object on every render.
    */
   getRowId?: (originalRow: TData, index: number) => string;
   /** @deprecated Use `<TableToolbar>` as a child instead */
@@ -1117,15 +1178,13 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     [enableSorting, sorting, enableColumnVisibility, columnVisibility, columnOrder, enablePagination, pagination],
   );
 
-  // v8 chose a column's automatic sort function from the rows after the first
-  // ten, so a table of ten rows or fewer always sorted with `basic`. v9 samples
-  // the first ten and would pick `alphanumeric` for decimal strings, which
-  // orders "0.9" before "0.15". Keeping the v8 choice keeps the v1.2.x order.
-  const isSmallTable = filteredData.length <= AUTO_SORT_SAMPLE_OFFSET;
-  const defaultColumn = React.useMemo(
-    () => ({ sortFn: isSmallTable ? ("basic" as const) : ("auto" as const) }),
-    [isSmallTable],
-  );
+  // Skipped when sorting is off: the scan reads every row of every column.
+  const tableColumns = React.useMemo(() => {
+    // v9 column definitions are invariant in their value type and the table
+    // options take the `unknown` form, so the caller's `TValue` is widened here.
+    const widened = columns as readonly DataTableColumnDef<TData>[];
+    return enableSorting ? withV8AutoSortFns(widened, filteredData) : widened;
+  }, [columns, filteredData, enableSorting]);
 
   // Memoized because `useTable` returns a new `table` object whenever the
   // options object changes. With stable options, `table` changes only with the
@@ -1134,10 +1193,7 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     () => ({
       features: dataTableFeatures,
       data: filteredData,
-      // v9 column definitions are invariant in their value type and the table
-      // options take the `unknown` form, so the caller's `TValue` is widened here.
-      columns: columns as readonly DataTableColumnDef<TData>[],
-      defaultColumn,
+      columns: tableColumns,
       getRowId,
       state: tableState,
       onSortingChange: enableSorting ? setSorting : undefined,
@@ -1150,8 +1206,7 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
     }),
     [
       filteredData,
-      columns,
-      defaultColumn,
+      tableColumns,
       getRowId,
       tableState,
       enableSorting,

@@ -928,7 +928,7 @@ export const ContainerFilled: Story = {
 export const HiddenParentOpened: Story = {
   name: "Hidden Parent Opened",
   parameters: {
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5976" },
     layout: "fullscreen",
   },
   args: {

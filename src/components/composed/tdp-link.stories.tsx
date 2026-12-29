@@ -254,6 +254,9 @@ export const States: Story = {
       await expect(getComputedStyle(focus).textDecorationLine).toBe("none");
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5974" },
+  },
 };
 
 // ============================================================================

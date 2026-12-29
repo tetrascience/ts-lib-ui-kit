@@ -965,7 +965,7 @@ export const HiddenParentOpened: Story = {
 export const MaxHeightParent: Story = {
   name: "Max Height Parent",
   parameters: {
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5977" },
     layout: "fullscreen",
   },
   args: {

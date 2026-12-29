@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { diffTexts, foldUnchangedRows, hunkHeaderAfter, revealFoldedRows, toDiffRows } from "../diff-model";
+import {
+  DIFF_MAX_EDIT_LENGTH,
+  diffTexts,
+  foldUnchangedRows,
+  hunkHeaderAfter,
+  revealFoldedRows,
+  toDiffRows,
+} from "../diff-model";
 
 import type { DiffRow } from "../diff-model";
 
@@ -23,7 +30,7 @@ describe("diffTexts", () => {
     ]);
   });
 
-  it("splits CRLF text the way Shiki does", () => {
+  it("splits CRLF text the way Shiki does, so a change of line endings alone is no change", () => {
     expect(diffTexts("a\r\nb", "a\nb", false).hunks).toEqual([{ changed: false, original: [0, 1], modified: [0, 1] }]);
   });
 
@@ -39,6 +46,61 @@ describe("diffTexts", () => {
     const diff = diffTexts("  ],", '    { "id": "export", "format": "csv" }', false);
     expect(diff.original.charRanges).toEqual([]);
     expect(diff.modified.charRanges).toEqual([]);
+  });
+
+  it("reports a change of indentation as a change", () => {
+    const diff = diffTexts("if ok:\n    save()\n    delete_raw()", "if ok:\n    save()\ndelete_raw()", false);
+    expect(diff.original.changedLines).toEqual([2]);
+    expect(diff.modified.changedLines).toEqual([2]);
+    // The indentation that went is the part of the line emphasised.
+    expect(diff.original.charRanges).toEqual([{ line: 2, start: 0, end: 4 }]);
+    expect(diff.modified.charRanges).toEqual([]);
+  });
+
+  it("gives up lining up texts that differ in too many lines, keeping their shared start and end", () => {
+    const body = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix} ${i}`);
+    const half = DIFF_MAX_EDIT_LENGTH / 2;
+    const original = ["start", ...body("old", half + 1), "end 1", "end 2"];
+    const modified = ["start", ...body("new", half + 5), "end 1", "end 2"];
+
+    const diff = diffTexts(original.join("\n"), modified.join("\n"), false);
+    expect(diff.coarse).toBe(true);
+    expect(diff.hunks.map((hunk) => [hunk.changed, hunk.original.length, hunk.modified.length])).toEqual([
+      [false, 1, 1],
+      [true, half + 1, half + 5],
+      [false, 2, 2],
+    ]);
+    expect(diff.hunks[2].original[0]).toBe(half + 2);
+    expect(diff.hunks[2].modified[0]).toBe(half + 6);
+    expect(diff.original.changedLines).toHaveLength(half + 1);
+    expect(diff.modified.changedLines).toHaveLength(half + 5);
+    // The block's lines are not paired, so no characters are emphasised.
+    expect(diff.original.charRanges).toEqual([]);
+
+    // One line fewer on each side is within the limit and is diffed in full.
+    const within = diffTexts(
+      ["start", ...body("old", half)].join("\n"),
+      ["start", ...body("new", half)].join("\n"),
+      false,
+    );
+    expect(within.coarse).toBe(false);
+  });
+
+  it("has no unchanged block to report when coarse texts share no start or end", () => {
+    const body = (prefix: string) =>
+      Array.from({ length: DIFF_MAX_EDIT_LENGTH }, (_, i) => `${prefix} ${i}`).join("\n");
+    const diff = diffTexts(body("old"), body("new"), false);
+    expect(diff.coarse).toBe(true);
+    expect(diff.hunks).toHaveLength(1);
+    expect(diff.hunks[0].changed).toBe(true);
+  });
+
+  it("compares the shared start and end of coarse texts the way the line diff would", () => {
+    const body = (prefix: string) => Array.from({ length: DIFF_MAX_EDIT_LENGTH }, (_, i) => `${prefix} ${i}`);
+    const original = ["  start", ...body("old")].join("\n");
+    const modified = ["start", ...body("new")].join("\n");
+    expect(diffTexts(original, modified, true).hunks[0]).toEqual({ changed: false, original: [0], modified: [0] });
+    expect(diffTexts(original, modified, false).hunks[0].changed).toBe(true);
   });
 
   it("treats lines that differ only in surrounding whitespace as unchanged when asked to", () => {

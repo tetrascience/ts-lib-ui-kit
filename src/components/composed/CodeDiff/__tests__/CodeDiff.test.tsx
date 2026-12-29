@@ -108,6 +108,75 @@ describe("CodeDiff", () => {
     expect(all("row")).toHaveLength(13);
   });
 
+  it("shows a change of indentation unless told to ignore surrounding whitespace", async () => {
+    const original = "if ok:\n    save()\n    delete_raw()";
+    const modified = "if ok:\n    save()\ndelete_raw()";
+
+    await render(<CodeDiff original={original} modified={modified} />);
+    expect(lines("removed").map((line) => line.textContent)).toEqual(["    delete_raw()"]);
+    expect(lines("added").map((line) => line.textContent)).toEqual(["delete_raw()"]);
+
+    await render(<CodeDiff original={original} modified={modified} ignoreTrimWhitespace />);
+    expect(lines("removed")).toHaveLength(0);
+    expect(lines("added")).toHaveLength(0);
+  });
+
+  it("marks a diff it could not line up line by line as coarse", async () => {
+    const body = (prefix: string) => Array.from({ length: 2000 }, (_, i) => `${prefix} ${i}`).join("\n");
+    await render(<CodeDiff original={`same\n${body("old")}`} modified={`same\n${body("new")}`} />);
+    expect(viewer()?.hasAttribute("data-coarse")).toBe(true);
+    expect(lines("unchanged")).toHaveLength(2);
+    expect(lines("removed")).toHaveLength(2000);
+    expect(lines("added")).toHaveLength(2000);
+
+    await render(<CodeDiff original="a" modified="b" />);
+    expect(viewer()?.hasAttribute("data-coarse")).toBe(false);
+  });
+
+  it("moves focus to the first revealed line when a fold opens completely", async () => {
+    await render(<CodeDiff original={numbered("line 10")} modified={numbered("line ten")} collapseUnchanged />);
+    const button = all("fold")[0].querySelector("button");
+    button?.focus();
+    act(() => button?.click());
+
+    // Lines 1-6 were folded; line 1 is the first of them.
+    const focused = document.activeElement;
+    expect(focused?.getAttribute("data-slot")).toBe("code-diff-row");
+    expect(focused?.querySelector('[data-slot="code-diff-line-number"]')?.textContent).toBe("1");
+    expect(focused?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("moves focus to the fold's remaining button when a step replaces the one pressed", async () => {
+    const text = (edits: Record<number, string>) =>
+      Array.from({ length: 120 }, (_, i) => edits[i + 1] ?? `line ${i + 1}`).join("\n");
+    await render(
+      <CodeDiff original={text({})} modified={text({ 30: "line thirty", 90: "line ninety" })} collapseUnchanged />,
+    );
+    const named = (name: string) =>
+      [...container.querySelectorAll<HTMLElement>("[data-slot=code-diff-fold] button")].find(
+        (button) => button.ariaLabel === name,
+      );
+    const press = (name: string) => {
+      named(name)?.focus();
+      act(() => named(name)?.click());
+    };
+
+    // Lines 34-86 are folded between the changes. The first step leaves "Expand down" where it was.
+    const down = named("Expand down");
+    press("Expand down");
+    expect(document.activeElement).toBe(down);
+
+    // The second leaves 13 lines, which one button opens: the pressed button is gone.
+    press("Expand down");
+    expect(document.activeElement).toBe(named("Show 13 unchanged lines"));
+  });
+
+  it("leaves focus alone when an expand button is pressed without being focused", async () => {
+    await render(<CodeDiff original={numbered("line 10")} modified={numbered("line ten")} collapseUnchanged />);
+    act(() => all("fold")[0].querySelector("button")?.click());
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("grows with the diff unless given a maximum height", async () => {
     await render(<CodeDiff original="a" modified="b" />);
     expect((viewer() as HTMLElement).style.maxHeight).toBe("");

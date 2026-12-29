@@ -1,5 +1,7 @@
 import { diffArrays, diffWordsWithSpace } from "diff";
 
+import type { ChangeObject } from "diff";
+
 /** `split` shows the two texts side by side; `unified` interleaves them in one column. */
 export type CodeDiffMode = "split" | "unified";
 
@@ -33,6 +35,12 @@ export interface TextDiff {
   original: DiffSide;
   modified: DiffSide;
   hunks: DiffHunk[];
+  /**
+   * `true` when the texts differ in more than {@link DIFF_MAX_EDIT_LENGTH}
+   * lines and the line diff was given up: the lines the two texts start and
+   * end with are unchanged and everything between them is one replaced block.
+   */
+  coarse: boolean;
 }
 
 /** One rendered line of the diff. A side is `undefined` where the row has no line there. */
@@ -63,6 +71,15 @@ export const FOLD_CONTEXT_LINES = 3;
 /** Runs shorter than this are not worth a fold row. */
 export const FOLD_MIN_LINES = 3;
 
+/**
+ * Most lines that may differ between the two texts, removed and added counted
+ * together, before the line diff is given up. jsdiff's search grows with the
+ * square of this number: 2,000 costs about 0.2 s, and two 6,000-line texts with
+ * nothing in common would otherwise block the page for about 5 s.
+ */
+export const DIFF_MAX_EDIT_LENGTH = 2000;
+
+/** Line endings are not part of a line: CRLF and LF texts split into the same lines. */
 const splitLines = (text: string) => text.split(/\r?\n/);
 
 /** Length of a string without its whitespace. */
@@ -100,10 +117,47 @@ function diffLineChars(original: string, modified: string) {
   return edited && shared > 0 ? { removed, added } : { removed: [], added: [] };
 }
 
-/** Line diff of two texts, with character ranges for the lines that changed in place. */
-export function diffTexts(original: string, modified: string, ignoreTrimWhitespace: boolean): TextDiff {
-  const originalSide: DiffSide = { lines: splitLines(original), changedLines: [], charRanges: [] };
-  const modifiedSide: DiffSide = { lines: splitLines(modified), changedLines: [], charRanges: [] };
+/**
+ * The diff of two texts too different to line up: the lines they start with in
+ * common, the lines they end with in common, and everything between as one
+ * replaced block. It takes one pass over the lines, and marks the changed
+ * lines on each side as it goes. No characters are emphasised: the lines of
+ * the block are not paired with each other.
+ */
+function replaceMiddle(original: DiffSide, modified: DiffSide, isSameLine: (a: string, b: string) => boolean) {
+  const shortest = Math.min(original.lines.length, modified.lines.length);
+  let head = 0;
+  while (head < shortest && isSameLine(original.lines[head], modified.lines[head])) head += 1;
+  let tail = 0;
+  while (
+    tail < shortest - head &&
+    isSameLine(original.lines[original.lines.length - 1 - tail], modified.lines[modified.lines.length - 1 - tail])
+  ) {
+    tail += 1;
+  }
+  const removed = range(head, original.lines.length - head - tail);
+  const added = range(head, modified.lines.length - head - tail);
+  // Assigned, not pushed: spreading a block this size into `push` can overflow the stack.
+  original.changedLines = removed;
+  modified.changedLines = added;
+  const hunks: DiffHunk[] = [];
+  if (head > 0) hunks.push({ changed: false, original: range(0, head), modified: range(0, head) });
+  hunks.push({ changed: true, original: removed, modified: added });
+  if (tail > 0) {
+    hunks.push({
+      changed: false,
+      original: range(original.lines.length - tail, tail),
+      modified: range(modified.lines.length - tail, tail),
+    });
+  }
+  return hunks;
+}
+
+/**
+ * Hunks of a line diff. Marks the changed lines on each side, and the changed
+ * characters inside each removed line that an added line pairs with.
+ */
+function pairedHunks(chunks: Array<ChangeObject<string[]>>, originalSide: DiffSide, modifiedSide: DiffSide) {
   const hunks: DiffHunk[] = [];
   let originalAt = 0;
   let modifiedAt = 0;
@@ -124,9 +178,6 @@ export function diffTexts(original: string, modified: string, ignoreTrimWhitespa
     pending = undefined;
   };
 
-  const chunks = diffArrays(originalSide.lines, modifiedSide.lines, {
-    comparator: ignoreTrimWhitespace ? (a, b) => a.trim() === b.trim() : undefined,
-  });
   for (const chunk of chunks) {
     const count = chunk.value.length;
     if (chunk.removed) {
@@ -145,8 +196,29 @@ export function diffTexts(original: string, modified: string, ignoreTrimWhitespa
     }
   }
   flush();
+  return hunks;
+}
 
-  return { original: originalSide, modified: modifiedSide, hunks };
+const isSameText = (a: string, b: string) => a === b;
+const isSameTrimmedText = (a: string, b: string) => a.trim() === b.trim();
+
+/**
+ * Line diff of two texts, with character ranges for the lines that changed in
+ * place. Texts that differ in more than {@link DIFF_MAX_EDIT_LENGTH} lines get
+ * a coarse diff instead ({@link TextDiff.coarse}).
+ */
+export function diffTexts(original: string, modified: string, ignoreTrimWhitespace: boolean): TextDiff {
+  const originalSide: DiffSide = { lines: splitLines(original), changedLines: [], charRanges: [] };
+  const modifiedSide: DiffSide = { lines: splitLines(modified), changedLines: [], charRanges: [] };
+  const isSameLine = ignoreTrimWhitespace ? isSameTrimmedText : isSameText;
+  const chunks = diffArrays(originalSide.lines, modifiedSide.lines, {
+    comparator: isSameLine,
+    maxEditLength: DIFF_MAX_EDIT_LENGTH,
+  });
+  const hunks = chunks
+    ? pairedHunks(chunks, originalSide, modifiedSide)
+    : replaceMiddle(originalSide, modifiedSide, isSameLine);
+  return { original: originalSide, modified: modifiedSide, hunks, coarse: !chunks };
 }
 
 /**

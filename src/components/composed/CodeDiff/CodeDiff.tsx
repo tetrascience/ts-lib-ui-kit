@@ -52,7 +52,13 @@ export interface CodeDiffProps extends Omit<React.ComponentProps<"div">, "childr
   wordWrap?: boolean;
   /** Fold runs of unchanged lines, leaving a few lines of context around each change. */
   collapseUnchanged?: boolean;
-  /** Treat lines that differ only in leading or trailing whitespace as unchanged. */
+  /**
+   * Treat lines that differ only in leading or trailing whitespace as
+   * unchanged. Off by default, so a change of indentation shows as a change:
+   * in Python or YAML it changes what the text means. Line endings are never
+   * compared, whatever this is set to: a text that only went from CRLF to LF
+   * shows no change.
+   */
   ignoreTrimWhitespace?: boolean;
   /** Screen-reader heading of the columns holding the `original` text and its line numbers. */
   originalLabel?: string;
@@ -308,6 +314,10 @@ function drawnLine(content: DiffContent, side: DiffSideName, index: number | und
 
 const isFold = (row: DiffRow | DiffFold): row is DiffFold => "hidden" in row;
 
+// A line takes focus only when the fold above it has just opened (see `useFoldFocus`).
+const ROW_FOCUS_RING =
+  "focus:outline-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
+
 /** Where a fold sits in the diff. One that is both first and last has lines on neither side. */
 function foldPosition(index: number, rowCount: number): "top" | "middle" | "bottom" {
   if (rowCount === 1) return "middle";
@@ -433,7 +443,7 @@ function DiffLineRows({
 
   return (
     <>
-      <tr data-slot="code-diff-row" className="h-5">
+      <tr data-slot="code-diff-row" className={cn("h-5", ROW_FOCUS_RING)}>
         {sides.map(({ side, line, numbers }, index) => (
           <LineCells
             key={side}
@@ -454,6 +464,51 @@ function DiffLineRows({
 }
 
 type FoldDirection = "up" | "down" | "all";
+
+/**
+ * Where keyboard focus was when an expand button was pressed: the fold's row
+ * and its place among the table's rows. If the press removes the button, focus
+ * is put back from these (see {@link useFoldFocus}).
+ */
+interface FoldFocus {
+  button: HTMLButtonElement;
+  foldRow: HTMLTableRowElement;
+  body: HTMLElement;
+  index: number;
+}
+
+/**
+ * Keeps keyboard focus in the diff when pressing an expand button removes that
+ * button, which would otherwise drop focus to `<body>` and send the next Tab
+ * back to the top of the page. Focus moves to the button the fold still has
+ * ("Expand down" and "Expand up" give way to "Show N unchanged lines"), or,
+ * once the fold has opened completely, to the first line it revealed. A press
+ * that leaves its button in place, or one made without focusing it, moves
+ * nothing.
+ */
+function useFoldFocus(rows: unknown) {
+  const pending = React.useRef<FoldFocus | null>(null);
+  React.useLayoutEffect(() => {
+    const focus = pending.current;
+    pending.current = null;
+    if (!focus || focus.button.isConnected) return;
+    if (focus.foldRow.isConnected) {
+      focus.foldRow.querySelector("button")?.focus();
+      return;
+    }
+    // The revealed lines took the fold row's place, so the first of them is where it was.
+    const revealed = focus.body.children[focus.index];
+    if (!(revealed instanceof HTMLElement)) return;
+    revealed.tabIndex = -1;
+    revealed.focus();
+  }, [rows]);
+  return React.useCallback((button: HTMLButtonElement) => {
+    const foldRow = button.closest("tr");
+    const body = foldRow?.parentElement;
+    if (!foldRow || !body || document.activeElement !== button) return;
+    pending.current = { button, foldRow, body, index: [...body.children].indexOf(foldRow) };
+  }, []);
+}
 
 interface FoldLabels {
   expandUnchangedLabel: (hiddenLineCount: number) => string;
@@ -496,7 +551,7 @@ interface FoldRowProps {
   position: "top" | "middle" | "bottom";
   columns: number;
   labels: FoldLabels;
-  onExpand: (direction: FoldDirection) => void;
+  onExpand: (direction: FoldDirection, button: HTMLButtonElement) => void;
 }
 
 /** A folded run of unchanged lines: expand buttons in the gutter and the next hunk's header. */
@@ -513,7 +568,7 @@ function FoldRow({ fold, header, position, columns, labels, onExpand }: FoldRowP
                 aria-label={label}
                 title={label}
                 className={cn(FOLD_BUTTON, "min-h-5")}
-                onClick={() => onExpand(direction)}
+                onClick={(event) => onExpand(direction, event.currentTarget)}
               >
                 <Icon aria-hidden className="size-3.5" />
               </button>
@@ -542,7 +597,7 @@ interface DiffTableProps {
   originalLabel: string;
   modifiedLabel: string;
   foldLabels: FoldLabels;
-  onExpandFold: (key: string, direction: FoldDirection) => void;
+  onExpandFold: (key: string, direction: FoldDirection, button: HTMLButtonElement) => void;
   slots: LineSlots;
 }
 
@@ -618,7 +673,7 @@ function DiffTable({
               position={foldPosition(index, rows.length)}
               columns={isSplit ? sideColumns * 2 : sideColumns}
               labels={foldLabels}
-              onExpand={(direction) => onExpandFold(row.key, direction)}
+              onExpand={(direction, button) => onExpandFold(row.key, direction, button)}
             />
           ) : (
             <DiffLineRows
@@ -658,6 +713,12 @@ function DiffTable({
  *
  * The viewer has no editor behind it: no find widget or minimap, every line is
  * in the DOM, and in `split` mode the two sides scroll together.
+ *
+ * It is meant for texts of up to about 2,000 lines a side. Longer ones still
+ * render, but slowly: 5,000 lines take several seconds to appear. Texts that
+ * differ in more than 2,000 lines are not lined up line by line: the lines
+ * they start and end with in common stay unchanged, everything between shows
+ * as one removed block and one added block, and the root carries `data-coarse`.
  */
 function CodeDiff({
   original,
@@ -668,7 +729,7 @@ function CodeDiff({
   lineNumbers = true,
   wordWrap = false,
   collapseUnchanged = false,
-  ignoreTrimWhitespace = true,
+  ignoreTrimWhitespace = false,
   originalLabel = "Original",
   modifiedLabel = "Modified",
   loadingLabel = "Loading diff…",
@@ -708,6 +769,8 @@ function CodeDiff({
     return collapseUnchanged ? revealFoldedRows(foldUnchangedRows(all), revealedFolds) : all;
   }, [content, mode, collapseUnchanged, revealedFolds]);
 
+  const rememberFoldFocus = useFoldFocus(rows);
+
   const [scrollerRef, isScrollable] = useIsScrollable(content !== null);
   // `group`, not `region`: `region` is a landmark, and two viewers on a page would share its name.
   const scrollRegionProps = isScrollable ? { tabIndex: 0, role: "group", "aria-label": scrollRegionLabel } : undefined;
@@ -717,6 +780,7 @@ function CodeDiff({
       data-slot="code-diff"
       data-mode={mode}
       data-state={content ? "ready" : "loading"}
+      data-coarse={content?.diff.coarse ? "" : undefined}
       aria-busy={!content}
       className={cn("flex flex-col overflow-hidden rounded-lg border bg-card text-sm", className)}
       style={{ maxHeight, ...style }}
@@ -741,9 +805,10 @@ function CodeDiff({
             originalLabel={originalLabel}
             modifiedLabel={modifiedLabel}
             foldLabels={{ expandUnchangedLabel, expandUpLabel, expandDownLabel }}
-            onExpandFold={(key, direction) =>
-              setRevealedFolds((revealed) => ({ ...revealed, [key]: expandFold(revealed[key], direction) }))
-            }
+            onExpandFold={(key, direction, button) => {
+              rememberFoldFocus(button);
+              setRevealedFolds((revealed) => ({ ...revealed, [key]: expandFold(revealed[key], direction) }));
+            }}
             slots={{ renderLineActions, renderLineEndActions, lineActionsVisibility, renderLineAnnotation }}
           />
         </div>

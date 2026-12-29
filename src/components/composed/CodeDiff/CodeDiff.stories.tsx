@@ -211,6 +211,84 @@ export const CollapseUnchanged: Story = {
   },
 };
 
+/**
+ * Test-only: pressing an expand button with the keyboard must not drop focus
+ * to `<body>` when the press removes that button. Hidden from the sidebar and
+ * docs, because its play function leaves the folds open.
+ */
+export const ExpandFoldWithKeyboard: Story = {
+  tags: ["!dev", "!autodocs"],
+  args: { ...CollapseUnchanged.args },
+  play: async ({ canvasElement, step }) => {
+    const viewer = getViewer(canvasElement);
+    await waitForDiff(viewer);
+    const button = (name: string) => within(viewer).getByRole("button", { name });
+
+    await step("A fold that opens completely hands focus to its first line", async () => {
+      button("Show 16 unchanged lines").focus();
+      await userEvent.keyboard("{Enter}");
+      const focused = document.activeElement;
+      expect(focused).toHaveAttribute("data-slot", "code-diff-row");
+      expect(focused?.querySelector(LINE_NUMBER)).toHaveTextContent("1");
+    });
+
+    await step("A step that leaves its button in place keeps focus on it", async () => {
+      // The last fold hides lines 64-80.
+      button("Show 17 unchanged lines").focus();
+      await userEvent.tab({ shift: true });
+      expect(button("Expand up")).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(button("Expand down")).toHaveFocus();
+    });
+
+    await step("A step that replaces its button hands focus to the one that is left", async () => {
+      // Lines 24-56 are folded: twenty open, and one button opens the thirteen that remain.
+      await userEvent.keyboard("{Enter}");
+      expect(button("Show 13 unchanged lines")).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+      expect(document.activeElement?.querySelector(LINE_NUMBER)).toHaveTextContent("44");
+    });
+  },
+};
+
+const INDENTED_ORIGINAL = `def archive(run, ok):
+    if ok:
+        save(run)
+        delete_raw(run)
+    return run
+`;
+
+// `delete_raw` now runs whether or not the run was saved.
+const INDENTED_MODIFIED = `def archive(run, ok):
+    if ok:
+        save(run)
+    delete_raw(run)
+    return run
+`;
+
+/**
+ * A line whose indentation alone changed is a changed line: in Python or YAML
+ * that changes what the text means. Set `ignoreTrimWhitespace` to treat lines
+ * that differ only in leading or trailing whitespace as unchanged.
+ */
+export const IndentationChange: Story = {
+  args: {
+    original: INDENTED_ORIGINAL,
+    modified: INDENTED_MODIFIED,
+    language: "python",
+  },
+  play: async ({ canvasElement }) => {
+    const viewer = getViewer(canvasElement);
+    await waitForDiff(viewer);
+    expect(viewer.querySelector(REMOVED_LINE)).toHaveTextContent("delete_raw(run)");
+    expect(viewer.querySelector(ADDED_LINE)).toHaveTextContent("delete_raw(run)");
+    expect(markers(viewer).filter(Boolean)).toEqual(["-", "+"]);
+    // The indentation is what is emphasised: eight spaces before, four after.
+    expect(viewer.querySelector(`${REMOVED_LINE} .diff-chars`)?.textContent).toBe(" ".repeat(8));
+    expect(viewer.querySelector(`${ADDED_LINE} .diff-chars`)?.textContent).toBe(" ".repeat(4));
+  },
+};
+
 /** With `maxHeight`, a diff taller than the limit scrolls inside the viewer and becomes a tab stop. */
 export const MaxHeight: Story = {
   args: {

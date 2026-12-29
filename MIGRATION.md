@@ -419,10 +419,24 @@ highlighted by the same lazy Shiki highlighter `CodeBlock` uses.
 | `diffStyles` (color variables) | Override the `--diff-added*` / `--diff-removed*` tokens (DESIGN.md §2)                          |
 | `leftTitle` / `rightTitle`     | Render your own headings; `originalLabel` / `modifiedLabel` name the columns for assistive tech |
 
-New with the kit's viewer: syntax highlighting (`language`), `wordWrap`, `ignoreTrimWhitespace`, and two
-render props for your own components on a line: `renderLineActions` (gutter controls, such as an "add
-comment" button or a menu) and `renderLineAnnotation` (content in a row beneath the line, such as a
-comment thread).
+New with the kit's viewer: syntax highlighting (`language`), `wordWrap`, `ignoreTrimWhitespace`, and
+three render props for your own components on a line: `renderLineActions` (gutter controls, such as an
+"add comment" button), `renderLineEndActions` (controls after the line's code, such as a menu) and
+`renderLineAnnotation` (content in a row beneath the line, such as a comment thread).
+
+Whitespace and size:
+
+- **Whitespace is compared, as in `react-diff-viewer`.** A line whose indentation or trailing whitespace
+  changed shows as a changed line, so a re-indented Python or YAML block is not hidden. Pass
+  `ignoreTrimWhitespace` to treat lines that differ only in leading or trailing whitespace as unchanged.
+- **Line endings are not compared.** Both texts are split on `\n` and `\r\n` alike, so a text that only
+  went from CRLF to LF shows no change, with or without `ignoreTrimWhitespace`.
+- **Size.** The viewer is meant for texts of up to about 2,000 lines a side: every line is in the DOM, and
+  5,000 lines take several seconds to appear. Texts that differ in more than 2,000 lines (removed and added
+  counted together) are not lined up line by line. The lines they start and end with in common stay
+  unchanged, everything between shows as one removed block and one added block, and the viewer's root
+  carries `data-coarse`. For large diffs with line annotations, keep an annotation's draft state inside
+  your annotation component: a re-render of the viewer's parent re-renders every line.
 
 ## New Components (No Old Equivalent)
 

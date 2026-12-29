@@ -2,6 +2,8 @@ import { icons, RocketIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { expect, within } from "storybook/test";
 
+import { ignoreMotionAudit } from "../../../.storybook/motion-audit";
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 /**
@@ -42,6 +44,7 @@ function IconShowcase({
 }
 
 const meta: Meta<typeof IconShowcase> = {
+  decorators: [ignoreMotionAudit],
   title: "Foundations/Icons",
   component: IconShowcase,
   parameters: {

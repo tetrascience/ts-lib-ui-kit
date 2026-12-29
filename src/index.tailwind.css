@@ -676,6 +676,12 @@
     opacity: 0;
     transition: opacity 100ms cubic-bezier(0.2, 0, 0, 1);
     pointer-events: none;
+
+    /* UXT-484: `state-layer` is not a `ts-` name the reduced-motion block at
+       the end of this file may select, so it honours the setting here. */
+    @media (prefers-reduced-motion: reduce) {
+      transition-duration: 0.01ms;
+    }
   }
 
   &:hover::before {
@@ -895,5 +901,82 @@
   .chromatogram-chart-container .modebar-btn svg,
   .scatter-plot-interactive .modebar-btn svg {
     display: inline;
+  }
+}
+
+/* ==========================================================================
+   Reduced motion (UXT-484)
+   When the user asks for less motion, every element the kit renders stops
+   animating: enter/exit animations, transitions and looping effects finish in
+   a single near-instant step.
+
+   - Near-zero durations, not `animation: none` / `transition: none`: Radix
+     `Presence` keeps an exiting overlay mounted until `animationend`, and
+     components listen for `transitionend`; both still fire.
+   - `ts-ui-kit` is the last cascade layer, so these declarations outrank the
+     Tailwind utilities (`animate-*`, `transition-*`, `duration-*`, `delay-*`)
+     without `!important`. A consumer's own unlayered CSS still wins, as it
+     does over every other kit rule (SW-2596).
+   - The selector is `[data-slot]` and nothing wider: the kit must not claim
+     host markup, so an element that animates or transitions has to carry
+     `data-slot` itself. `.storybook/motion-audit.ts` fails the Storybook
+     suite when one does not. See AGENTS.md › Reduced motion.
+   ========================================================================== */
+@keyframes ts-reduced-motion-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@layer ts-ui-kit {
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot],
+    [data-slot]::before,
+    [data-slot]::after {
+      animation-delay: 0s;
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      transition-delay: 0s;
+      transition-duration: 0.01ms;
+      scroll-behavior: auto;
+    }
+
+    /* Essential motion: "busy" must stay readable, so rotation and the
+       skeleton's sweep become an opacity pulse instead of a frozen glyph.
+       `animate-pulse` is already opacity-only and keeps running. */
+    [data-slot].animate-spin,
+    [data-slot].animate-pulse,
+    [data-slot="skeleton"],
+    .ts-spin-pulse {
+      animation: ts-reduced-motion-pulse 2s ease-in-out infinite;
+    }
+
+    [data-slot="skeleton"]::before {
+      display: none;
+    }
+
+    /* The kit's animated `ts-` utilities are kit-owned by name, so they are
+       covered with or without `data-slot`. The brand borders hold still (the
+       pulse keeps its resting glow, the shimmer its gradient) and the
+       confirmation ripple, a one-shot flourish, is skipped. */
+    .ts-border-pulse {
+      animation: none;
+      box-shadow:
+        0 0 0 1.5px #549dff,
+        0 0 10px 2px rgba(84, 157, 255, 0.2),
+        0 0 32px 4px rgba(130, 67, 186, 0.08);
+    }
+
+    .ts-border-shimmer {
+      animation: none;
+    }
+
+    .ts-bubble-confirm {
+      animation-duration: 0.01ms;
+    }
   }
 }

@@ -1229,6 +1229,7 @@ export type PromptInputSlotSwapProps = {
 export const PromptInputSlotSwap = ({ a, b, show, className }: PromptInputSlotSwapProps) => (
   <div className={cn("relative inline-flex items-center justify-center", className)}>
     <div
+      data-slot="prompt-input-slot-swap-item"
       aria-hidden={show}
       {...inertProp(show)}
       className={cn(
@@ -1239,6 +1240,7 @@ export const PromptInputSlotSwap = ({ a, b, show, className }: PromptInputSlotSw
       {a}
     </div>
     <div
+      data-slot="prompt-input-slot-swap-item"
       aria-hidden={!show}
       {...inertProp(!show)}
       className={cn(

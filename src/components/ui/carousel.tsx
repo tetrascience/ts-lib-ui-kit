@@ -5,6 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { prefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -66,12 +67,14 @@ function Carousel({
     setCanScrollNext(api.canScrollNext());
   }, []);
 
+  // Embla scrolls from JS, out of the stylesheet's reach: under reduced motion
+  // the buttons and arrow keys jump to the slide instead of gliding (UXT-484).
   const scrollPrev = React.useCallback(() => {
-    api?.scrollPrev();
+    api?.scrollPrev(prefersReducedMotion());
   }, [api]);
 
   const scrollNext = React.useCallback(() => {
-    api?.scrollNext();
+    api?.scrollNext(prefersReducedMotion());
   }, [api]);
 
   const handleKeyDown = React.useCallback(

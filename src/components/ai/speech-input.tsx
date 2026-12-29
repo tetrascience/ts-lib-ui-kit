@@ -277,11 +277,14 @@ const SpeechInput = ({
 
   return (
     <div className="relative inline-flex items-center justify-center">
-      {/* Animated pulse rings */}
+      {/* Animated pulse rings: decoration only (the button's label and colour
+          carry the state), and their inline timing outranks the stylesheet's
+          reduced-motion fallback, so they are dropped rather than slowed. */}
       {isListening &&
         [0, 1, 2].map((index) => (
           <div
-            className="absolute inset-0 animate-ping rounded-full border-2 border-red-400/30"
+            data-slot="speech-input-ring"
+            className="absolute inset-0 animate-ping rounded-full border-2 border-red-400/30 motion-reduce:hidden"
             key={index}
             style={{
               animationDelay: `${index * 0.3}s`,

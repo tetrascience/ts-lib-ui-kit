@@ -7,6 +7,7 @@ import type { ComponentProps, PropsWithChildren, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Kbd } from "@/components/ui/kbd";
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ const ACCEPTED_HIDE_DELAY = 1500;
 const Confirmation = ({ className, approval, state, children, ref, ...props }: ConfirmationProps) => {
   const contextValue = useMemo(() => ({ approval, state }), [approval, state]);
   const [visible, setVisible] = useState(true);
+  const reduceMotion = usePrefersReducedMotion();
 
   const isAccepted =
     approval?.approved === true &&
@@ -79,7 +81,7 @@ const Confirmation = ({ className, approval, state, children, ref, ...props }: C
             exit={{ opacity: 0, scale: 0.96 }}
             id={props.id}
             style={props.style}
-            transition={{ duration: 0.5, ease: "easeOut" }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.5, ease: "easeOut" }}
           >
             {children}
           </motion.div>

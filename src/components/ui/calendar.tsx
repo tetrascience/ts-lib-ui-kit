@@ -117,6 +117,10 @@ function Calendar({
           return <ChevronDownIcon className={cn("size-4", className)} {...props} />;
         },
         DayButton: ({ ...props }) => <CalendarDayButton locale={locale} {...props} />,
+        // Same markup as react-day-picker's defaults, plus the `data-slot` the
+        // reduced-motion fallback needs to reach `buttonVariants`' transition.
+        PreviousMonthButton: (props) => <button data-slot="calendar-nav-button" {...props} />,
+        NextMonthButton: (props) => <button data-slot="calendar-nav-button" {...props} />,
         WeekNumber: ({ children, ...props }) => {
           return (
             <th {...props}>

@@ -1,3 +1,5 @@
+import { ignoreMotionAudit } from "../../.storybook/motion-audit";
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 // ---------------------------------------------------------------------------
@@ -247,6 +249,7 @@ function SpacingPage() {
 // ---------------------------------------------------------------------------
 
 const meta: Meta = {
+  decorators: [ignoreMotionAudit],
   title: "Foundations/Spacing",
   tags: [],
   parameters: {

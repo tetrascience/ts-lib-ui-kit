@@ -137,8 +137,14 @@ function ToggleGroupItem({
               "group-has-[svg:not([data-slot=toggle-group-indicator]_svg)]/toggle:hidden",
           )}
         >
-          <CircleDashed className="size-3.5 text-muted-foreground/50 transition-opacity group-data-[state=on]/toggle:opacity-0" />
-          <Check className="size-3.5 opacity-0 transition-opacity group-data-[state=on]/toggle:opacity-100" />
+          <CircleDashed
+            data-slot="toggle-group-indicator-icon"
+            className="size-3.5 text-muted-foreground/50 transition-opacity group-data-[state=on]/toggle:opacity-0"
+          />
+          <Check
+            data-slot="toggle-group-indicator-icon"
+            className="size-3.5 opacity-0 transition-opacity group-data-[state=on]/toggle:opacity-100"
+          />
         </span>
       )}
       {children}

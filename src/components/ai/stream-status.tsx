@@ -173,7 +173,10 @@ const StreamStatusComponent = ({
     <div aria-live="polite" className={cn("flex items-center gap-2 text-sm text-muted-foreground", className)}>
       {/* Spinning icon — spins + pulse-surges while streaming */}
       {resolvedIcon !== undefined && (
-        <span className={cn("shrink-0 [&>svg]:size-3.5", isStreaming ? "ts-spin-pulse" : "opacity-40")}>
+        <span
+          data-slot="stream-status-icon"
+          className={cn("shrink-0 [&>svg]:size-3.5", isStreaming ? "ts-spin-pulse" : "opacity-40")}
+        >
           {resolvedIcon}
         </span>
       )}
@@ -199,6 +202,7 @@ const StreamStatusComponent = ({
         <span className="relative flex size-3 shrink-0 items-center justify-center">
           {confirming && <span className="ts-bubble-confirm absolute size-2 rounded-full bg-[#549DFF]" />}
           <span
+            data-slot="stream-status-indicator"
             className={cn("size-1.5 rounded-full transition-colors duration-500", INDICATOR_CLASS[resolvedState])}
           />
         </span>

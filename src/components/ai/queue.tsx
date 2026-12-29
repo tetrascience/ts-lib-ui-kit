@@ -7,6 +7,7 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ export type QueueItemProps = ComponentProps<"li">;
 
 const QueueItem = ({ className, ...props }: QueueItemProps) => (
   <li
+    data-slot="queue-item"
     className={cn(
       "group flex flex-row items-center gap-2 rounded-md px-3 py-1 text-sm transition-colors hover:bg-accent",
       className,
@@ -81,6 +83,7 @@ const QueueItemIndicator = ({ status, completed = false, className, ...props }: 
 
   return (
     <span
+      data-slot="queue-item-indicator"
       className={cn("inline-block size-2.5 shrink-0 rounded-full", INDICATOR_STATUS[resolvedStatus], className)}
       {...props}
     />
@@ -296,6 +299,7 @@ export type QueueProps = ComponentProps<"div"> & {
 
 const Queue = ({ className, isStreaming = false, children, style, id, ref, ...props }: QueueProps) => {
   const [visible, setVisible] = useState(true);
+  const reduceMotion = usePrefersReducedMotion();
   const hasEverStreamedRef = useRef(isStreaming);
   const [hasAutoHidden, setHasAutoHidden] = useState(false);
 
@@ -340,7 +344,7 @@ const Queue = ({ className, isStreaming = false, children, style, id, ref, ...pr
           }}
           id={id}
           style={style}
-          transition={{ duration: 0.35, ease: "easeOut" }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.35, ease: "easeOut" }}
         >
           {children}
         </motion.div>

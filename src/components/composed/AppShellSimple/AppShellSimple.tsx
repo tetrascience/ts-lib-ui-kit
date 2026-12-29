@@ -325,6 +325,7 @@ export function AppShellSimple({
               Not `inert`: that would also drop focus when End or the arrows
               hide the nav from the handle itself, so they could not reopen it. */}
           <div
+            data-slot="app-shell-simple-nav-resizer"
             role="separator"
             tabIndex={isHidden ? -1 : 0}
             aria-orientation="vertical"

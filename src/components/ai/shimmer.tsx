@@ -4,6 +4,7 @@ import { memo, useMemo } from "react";
 import type { MotionProps } from "motion/react";
 import type { CSSProperties, ElementType, JSX } from "react";
 
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
 
 type MotionHTMLProps = MotionProps & Record<string, unknown>;
@@ -47,6 +48,10 @@ const ShimmerComponent = ({
 }: TextShimmerProps) => {
   const MotionComponent = getMotionComponent(Component as keyof JSX.IntrinsicElements);
 
+  // The sweep is driven from JS, so the stylesheet cannot stop it: under reduced
+  // motion the text rests in its base colour, the highlight parked off its edge.
+  const reduceMotion = usePrefersReducedMotion();
+
   const dynamicSpread = useMemo(() => (children?.length ?? 0) * spread, [children, spread]);
 
   const baseGradient = gradient
@@ -55,7 +60,7 @@ const ShimmerComponent = ({
 
   return (
     <MotionComponent
-      animate={{ backgroundPosition: "0% center" }}
+      animate={{ backgroundPosition: reduceMotion ? "100% center" : "0% center" }}
       className={cn(
         "relative inline-block bg-[length:250%_100%,auto] bg-clip-text text-transparent",
         "[--bg:linear-gradient(90deg,#0000_calc(50%-var(--spread)),var(--color-background),#0000_calc(50%+var(--spread)))] [background-repeat:no-repeat,padding-box]",
@@ -68,11 +73,7 @@ const ShimmerComponent = ({
           backgroundImage: `var(--bg), ${baseGradient}`,
         } as CSSProperties
       }
-      transition={{
-        duration,
-        ease: "linear",
-        repeat: Number.POSITIVE_INFINITY,
-      }}
+      transition={reduceMotion ? { duration: 0 } : { duration, ease: "linear", repeat: Number.POSITIVE_INFINITY }}
     >
       {children}
     </MotionComponent>

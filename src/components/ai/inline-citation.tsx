@@ -23,7 +23,11 @@ export { InlineCitationWithRef as InlineCitation };
 export type InlineCitationTextProps = ComponentProps<"span">;
 
 const InlineCitationText = ({ className, ...props }: InlineCitationTextProps) => (
-  <span className={cn("transition-colors group-hover:bg-accent", className)} {...props} />
+  <span
+    data-slot="inline-citation-text"
+    className={cn("transition-colors group-hover:bg-accent", className)}
+    {...props}
+  />
 );
 
 // React 18 compatibility: forwards `ref` on React 18. Deprecated in a future release.

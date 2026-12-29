@@ -221,6 +221,7 @@ export function PlateMapGrid<T extends WellRecord = WellRecord>({
               const count = group.count ?? group.wellIds?.length;
               return (
                 <button
+                  data-slot="plate-map-grid-group"
                   key={group.id}
                   type="button"
                   disabled={group.disabled}

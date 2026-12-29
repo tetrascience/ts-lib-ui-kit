@@ -961,7 +961,10 @@ function TreeItemLabel({ className, children, size, style, icon, trailing, ...pr
           }}
           className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
         >
-          <ChevronRightIcon className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
+          <ChevronRightIcon
+            data-slot="tree-item-indicator-icon"
+            className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
+          />
         </span>
       ) : (
         <span data-slot="tree-item-indicator-spacer" aria-hidden="true" className="size-3.5 shrink-0" />
@@ -1157,6 +1160,7 @@ function TreeLoadMore({ className, children = "Load more", icon, size, style, on
   return (
     <div data-slot="tree-load-more" role="treeitem" aria-selected="false" className="flex w-full">
       <button
+        data-slot="tree-load-more-button"
         {...props}
         type="button"
         onClick={(event) => {

@@ -1,5 +1,7 @@
-import { commands, page } from "@vitest/browser/context";
+import { cdp, commands, page } from "@vitest/browser/context";
 import { afterEach, beforeEach, expect, inject } from "vitest";
+
+import { findMotionOutsideReach } from "./motion-audit";
 
 type ZephyrMapping = Record<string, string[]>;
 
@@ -49,6 +51,20 @@ function getZephyrIdsForTask(task: { name: string; file?: { filepath?: string } 
   return [...new Set([...mappedIds, ...legacyIds])];
 }
 
+// Reduced-motion emulation for the stories that assert it (UXT-484). The
+// setting is a browser-level media feature, so it is driven over CDP and
+// cleared after every test that turned it on. See ./reduced-motion.ts.
+let reducedMotionEmulated = false;
+
+const emulateReducedMotion = async (reduce: boolean) => {
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "" }],
+  });
+  reducedMotionEmulated = reduce;
+};
+
+globalThis.__tsEmulateReducedMotion = emulateReducedMotion;
+
 beforeEach(() => {
   warnings = [];
   errors = [];
@@ -80,6 +96,11 @@ afterEach(async ({ task }) => {
   console.warn = originalWarn;
   console.error = originalError;
 
+  // Read before the screenshot below, while the story is still mounted.
+  const motionOutsideReach = findMotionOutsideReach();
+
+  if (reducedMotionEmulated) await emulateReducedMotion(false);
+
   // Capture screenshot with Zephyr ID in filename
   let zephyrIds: string[] = [];
 
@@ -110,5 +131,13 @@ afterEach(async ({ task }) => {
   if (errors.length > 0) {
     const errorList = errors.map((e) => "  - " + e).join("\n");
     expect.fail("Test produced console errors:\n" + errorList);
+  }
+
+  if (motionOutsideReach.length > 0) {
+    expect.fail(
+      "These elements animate or transition without a data-slot of their own, so the " +
+        "prefers-reduced-motion fallback cannot reach them (AGENTS.md › Reduced motion):\n" +
+        motionOutsideReach.map((m) => "  - " + m).join("\n"),
+    );
   }
 });

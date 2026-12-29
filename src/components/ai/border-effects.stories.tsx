@@ -90,6 +90,7 @@ const GradientBrainTrigger = () => {
           "size-4 opacity-0 transition-all group-focus-visible:opacity-100 group-hover:opacity-100",
           isOpen ? "rotate-180 opacity-100" : "rotate-0",
         )}
+        data-slot="collapsible-chevron"
       />
     </>
   );
@@ -343,7 +344,10 @@ export const ThinkingCard: Story = {
         <div className="absolute inset-0 rounded-2xl" style={{ background: "#1a2235", zIndex: -1 }} />
 
         {/* Top loading dots */}
-        <div className="mb-4 flex w-fit items-center gap-1 rounded-full bg-white/10 px-3 py-2">
+        <div
+          className="mb-4 flex w-fit items-center gap-1 rounded-full bg-white/10 px-3 py-2"
+          data-motion-audit="ignore"
+        >
           {[0, 1, 2].map((i) => (
             <span
               className="size-1.5 animate-pulse rounded-full bg-white/70"

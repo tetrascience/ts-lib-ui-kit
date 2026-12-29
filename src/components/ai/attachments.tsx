@@ -157,6 +157,7 @@ const Attachment = ({ data, onRemove, className, children, ...props }: Attachmen
   return (
     <AttachmentContext.Provider value={contextValue}>
       <div
+        data-slot="attachment"
         className={cn(
           "group relative",
           variant === "grid" && "size-24 overflow-hidden rounded-lg",

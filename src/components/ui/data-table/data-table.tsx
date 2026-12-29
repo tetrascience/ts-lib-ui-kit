@@ -197,6 +197,7 @@ function DraggableHeader<TData>({
       <div className={cn("flex items-center gap-1 min-w-0", numeric && "flex-row-reverse")}>
         <div className="flex-1 min-w-0">{children}</div>
         <button
+          data-slot="table-head-drag-handle"
           type="button"
           data-drag-handle=""
           aria-label={`Drag to reorder ${columnLabel} column`}
@@ -253,7 +254,10 @@ function SortableHeaderContent({
         {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
       </span>
       {canSort && (
-        <span className={cn(!sorted && "opacity-0 group-hover/sort:opacity-100 transition-opacity")}>
+        <span
+          data-slot="table-head-sort-indicator"
+          className={cn(!sorted && "opacity-0 group-hover/sort:opacity-100 transition-opacity")}
+        >
           {sorted === "asc" ? (
             <ArrowUpIcon className="size-3.5 text-foreground" />
           ) : sorted === "desc" ? (

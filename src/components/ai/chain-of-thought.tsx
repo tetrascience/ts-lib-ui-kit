@@ -51,7 +51,12 @@ const ChainOfThoughtTrigger = ({
         {icon ?? <Brain className="size-4 text-muted-foreground" />}
         <span className="flex-1 text-left items-center gap-2">
           {title}
-          {isStreaming && <span className="size-1.5 animate-pulse rounded-full bg-primary" />}
+          {isStreaming && (
+            <span
+              data-slot="chain-of-thought-streaming-indicator"
+              className="size-1.5 animate-pulse rounded-full bg-primary"
+            />
+          )}
         </span>
         <ChevronUpIcon
           className="size-4 text-muted-foreground opacity-0 transition-all group-focus-visible:opacity-100 group-hover:opacity-100 group-data-[state=open]:opacity-100 group-data-[state=closed]:rotate-180"
@@ -148,6 +153,7 @@ export type ChainOfThoughtSourceProps = ComponentProps<"a">;
 
 const ChainOfThoughtSource = ({ className, children, ...props }: ChainOfThoughtSourceProps) => (
   <a
+    data-slot="chain-of-thought-source"
     className={cn(
       "inline-flex items-center rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground transition-colors",
       props.href && "cursor-pointer hover:bg-accent hover:text-accent-foreground",

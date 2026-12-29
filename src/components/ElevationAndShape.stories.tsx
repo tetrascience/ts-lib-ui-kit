@@ -1,3 +1,5 @@
+import { ignoreMotionAudit } from "../../.storybook/motion-audit";
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 // ---------------------------------------------------------------------------
@@ -180,6 +182,7 @@ function ElevationAndShapePage() {
 // ---------------------------------------------------------------------------
 
 const meta: Meta = {
+  decorators: [ignoreMotionAudit],
   title: "Foundations/Elevation & Shape",
   tags: [],
   parameters: {

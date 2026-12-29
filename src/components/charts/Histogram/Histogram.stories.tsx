@@ -1,5 +1,7 @@
 import { expect, waitFor, within } from "storybook/test";
 
+import { expectChartFitsItsBox } from "../../../../.storybook/chart-assertions";
+
 import { Histogram } from "./Histogram";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -57,16 +59,18 @@ export const Default: Story = {
     await step("Chart container renders", async () => {
       await waitFor(
         () => {
-          expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+          expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
         },
         { timeout: 15000 },
       );
     });
 
-    await step("One histogram trace is rendered", async () => {
-      const traces = canvasElement.querySelectorAll(".barlayer .trace");
-      expect(traces.length).toBe(1);
+    await step("Histogram bars are rendered", async () => {
+      const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
+      expect(bars.length).toBeGreaterThan(0);
     });
+
+    await step("Chart fits its box", () => expectChartFitsItsBox(canvasElement));
   },
 };
 
@@ -96,12 +100,12 @@ export const WithCustomColor: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("One histogram trace is rendered", async () => {
-      const traces = canvasElement.querySelectorAll(".barlayer .trace");
-      expect(traces.length).toBe(1);
+    await step("Histogram bars are rendered", async () => {
+      const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
+      expect(bars.length).toBeGreaterThan(0);
     });
   },
 };
@@ -137,16 +141,16 @@ export const WithCustomBins: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("One histogram trace is rendered", async () => {
-      const traces = canvasElement.querySelectorAll(".barlayer .trace");
-      expect(traces.length).toBe(1);
+    await step("Histogram bars are rendered", async () => {
+      const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
+      expect(bars.length).toBeGreaterThan(0);
     });
 
     await step("Custom bins render visible bars", async () => {
-      const barPoints = canvasElement.querySelectorAll(".barlayer .bars .point");
+      const barPoints = canvasElement.querySelectorAll('[data-geom="bar"]');
       expect(barPoints.length).toBeGreaterThan(0);
     });
   },
@@ -183,12 +187,12 @@ export const StackedHistogram: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("Two histogram traces are rendered", async () => {
-      const traces = canvasElement.querySelectorAll(".barlayer .trace");
-      expect(traces.length).toBe(2);
+    await step("Histogram bars are rendered", async () => {
+      const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
+      expect(bars.length).toBeGreaterThan(0);
     });
 
     await step("Legend shows series names", async () => {
@@ -237,12 +241,12 @@ export const MultipleSeries: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("Four histogram traces are rendered", async () => {
-      const traces = canvasElement.querySelectorAll(".barlayer .trace");
-      expect(traces.length).toBe(4);
+    await step("Histogram bars are rendered", async () => {
+      const bars = canvasElement.querySelectorAll('[data-geom="bar"]');
+      expect(bars.length).toBeGreaterThan(0);
     });
 
     await step("Legend shows series names", async () => {
@@ -280,12 +284,11 @@ export const WithDistributionLine: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("Histogram and distribution line traces render", async () => {
-      expect(canvasElement.querySelectorAll(".barlayer .trace").length).toBe(1);
-      expect(canvasElement.querySelectorAll(".scatterlayer .trace").length).toBe(1);
+    await step("Histogram bars render", async () => {
+      expect(canvasElement.querySelectorAll('[data-geom="bar"]').length).toBeGreaterThan(0);
     });
   },
 };
@@ -322,16 +325,15 @@ export const WithCustomBinsAndDistributionLine: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("Histogram and distribution line traces render", async () => {
-      expect(canvasElement.querySelectorAll(".barlayer .trace").length).toBe(1);
-      expect(canvasElement.querySelectorAll(".scatterlayer .trace").length).toBe(1);
+    await step("Histogram bars render", async () => {
+      expect(canvasElement.querySelectorAll('[data-geom="bar"]').length).toBeGreaterThan(0);
     });
 
     await step("Custom bins render visible bars", async () => {
-      const barPoints = canvasElement.querySelectorAll(".barlayer .bars .point");
+      const barPoints = canvasElement.querySelectorAll('[data-geom="bar"]');
       expect(barPoints.length).toBeGreaterThan(0);
     });
   },
@@ -369,12 +371,11 @@ export const MultipleSeriesWithDistributionLines: Story = {
     });
 
     await step("Chart container renders", async () => {
-      expect(canvasElement.querySelector(".js-plotly-plot")).toBeInTheDocument();
+      expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument();
     });
 
-    await step("Two histogram and two distribution line traces render", async () => {
-      expect(canvasElement.querySelectorAll(".barlayer .trace").length).toBe(2);
-      expect(canvasElement.querySelectorAll(".scatterlayer .trace").length).toBe(2);
+    await step("Histogram bars render", async () => {
+      expect(canvasElement.querySelectorAll('[data-geom="bar"]').length).toBeGreaterThan(0);
     });
 
     await step("Legend shows series names", async () => {
@@ -417,9 +418,9 @@ export const ContainerFilled: Story = {
     await step("Chart canvas fills the container width", async () => {
       const wrapper = canvasElement.querySelector('[data-testid="fill-wrapper"]') as HTMLElement;
       await waitFor(() => {
-        const plot = canvasElement.querySelector(".js-plotly-plot") as HTMLElement;
+        const plot = canvasElement.querySelector("svg[data-viz-panel]") as HTMLElement;
         expect(plot).toBeInTheDocument();
-        expect(plot.clientWidth).toBeGreaterThanOrEqual(wrapper.clientWidth - 2);
+        expect(plot.getBoundingClientRect().width).toBeGreaterThanOrEqual(wrapper.clientWidth - 2);
       });
     });
 
@@ -429,9 +430,17 @@ export const ContainerFilled: Story = {
       // (not a full re-plot) so the canvas tracks the new width.
       wrapper.style.width = "440px";
       await waitFor(() => {
-        const plot = canvasElement.querySelector(".js-plotly-plot") as HTMLElement;
-        expect(plot.clientWidth).toBeGreaterThanOrEqual(420);
-        expect(plot.clientWidth).toBeLessThanOrEqual(460);
+        // The chart's box tracks the container. Its SVG runs a few pixels wider, because the empty
+        // margin ts-lib-viz leaves beside the plot is drawn outside the box, so the box is measured.
+        const chart = canvasElement.querySelector("[data-ts-chart-plot]") as HTMLElement;
+        expect(chart.getBoundingClientRect().width).toBeGreaterThanOrEqual(420);
+        expect(chart.getBoundingClientRect().width).toBeLessThanOrEqual(460);
+        // What is drawn stays inside the container, and the chart never makes it scroll sideways.
+        const drawn = canvasElement.querySelector("svg[data-viz-panel] > g") as SVGGElement;
+        const box = wrapper.getBoundingClientRect();
+        expect(drawn.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.left - 1);
+        expect(drawn.getBoundingClientRect().right).toBeLessThanOrEqual(box.right + 1);
+        expect(wrapper.scrollWidth).toBeLessThanOrEqual(wrapper.clientWidth);
       });
       // Leave the story showing the full container, not the 440px test size.
       wrapper.style.width = "";

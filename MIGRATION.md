@@ -1,11 +1,121 @@
 # Migration Guides
 
-- **[v0.7.x → v1.0.0](#migrating-from-v07x-to-v100)** — current release. Chart renames, removed
-  components, optional peer dependencies, per-component imports.
+- **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
+  ts-lib-viz: a new optional peer, and some chart props now have no effect.
+- [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
+  peer dependencies, per-component imports.
 - [Legacy: atom/molecule/organism → shadcn/Radix UI](#migration-guide-ts-lib-ui-kit-v2-shadcnradix-ui)
   — the older restructure, kept for apps still on the pre-shadcn architecture.
 
 ---
+
+## Migrating from v1.1.x to v1.2.0
+
+> **Jira:** [UXT-251](https://tetrascience.atlassian.net/browse/UXT-251) and
+> [UXT-276](https://tetrascience.atlassian.net/browse/UXT-276) (charts on ts-lib-viz) ·
+> [UXT-453](https://tetrascience.atlassian.net/browse/UXT-453) (peer range) ·
+> [UXT-77](https://tetrascience.atlassian.net/browse/UXT-77) (React 18) ·
+> [UXT-255](https://tetrascience.atlassian.net/browse/UXT-255) (typeface)
+
+No prop or export is removed or renamed, so your app still typechecks. Two things can still change
+what your users see. Check them before upgrading if your app renders charts.
+
+1. **The charts need `@tetrascience-npm/ts-lib-viz`.** In 1.1.x they drew with Plotly. In 1.2.0
+   every chart draws through ts-lib-viz instead. A missing ts-lib-viz does not fail the build: the
+   chart renders as an empty box and the console logs `Failed to load '@tetrascience-npm/ts-lib-viz'`.
+2. **Some chart props now have no effect.** ts-lib-viz has no equivalent for them. Code that passes
+   them still compiles, but they are ignored. The full list is
+   [below](#chart-props-that-v120-ignores). The one most likely to matter is Chromatogram peak
+   selection.
+
+### Upgrade checklist
+
+```bash
+# 1. Upgrade
+yarn add @tetrascience-npm/tetrascience-react-ui@^1.2.0
+
+# 2. If you render any chart, install ts-lib-viz. Any 0.x from 0.1.6 is accepted.
+yarn add @tetrascience-npm/ts-lib-viz
+
+# 3. Keep plotly.js-dist only if you use ChartTooltip. No chart needs it any more.
+```
+
+Then check your app against [the props that no longer apply](#chart-props-that-v120-ignores) and
+open a page with each chart you use.
+
+### Chromatogram peak selection no longer works
+
+`Chromatogram` still draws its traces, peak labels, regions and boundary markers. It no longer
+reacts to clicking or hovering a peak. These props are accepted and do nothing:
+
+- `selectedPeakIds`: no peak is drawn as selected.
+- `onPeakClick` and `onPeakHover`: never called.
+- `selectionAppearance`: has nothing to style.
+
+No error or warning is shown. If your app selects peaks, for example to open peak details or to
+link a peak to a table row, keep that interaction outside the chart, such as a peak table or list
+beside it, or stay on 1.1.x until ts-lib-viz supports peak selection. That gap is tracked for v1.3.0
+in [UXT-245](https://tetrascience.atlassian.net/browse/UXT-245).
+
+### Chart props that v1.2.0 ignores
+
+Each of these props is still accepted and type-checks, but has no effect in 1.2.0. Each component's
+JSDoc carries the same list.
+
+| Component                                 | Props with no effect                                                                  | What you get instead                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `Chromatogram`                            | `selectedPeakIds`, `onPeakClick`, `onPeakHover`, `selectionAppearance`                | No peak selection (see above)                                                                            |
+| `Chromatogram`                            | `annotationStyle`, `annotationOverlapThreshold`                                       | Peak labels draw in ts-lib-viz's one style: no arrow-or-inline choice and no overlap stagger             |
+| `Chromatogram`                            | `titleFontSize`, `titleTopMargin`                                                     | The kit's title style                                                                                    |
+| `Chromatogram`                            | The crosshair, export button and legend toggle                                        | Not drawn                                                                                                |
+| `StackedChromatogram`, `Electropherogram` | Click and hover selection, annotation arrows, the Plotly spline                       | No selection, no arrows, no spline smoothing                                                             |
+| `ScatterPlotInteractive`                  | `tooltip.content`, `tooltip.enabled`                                                  | The tooltip always shows `tooltip.fields`                                                                |
+| `ScatterPlotInteractive`                  | `showColorBar`                                                                        | A continuous colour always shows its legend                                                              |
+| `ScatterPlotInteractive`                  | A named `colorMapping.colorScale` (a string)                                          | The kit's diverging ramp. A list of stops is still drawn as given                                        |
+| `ScatterPlotInteractive`                  | `shapeMapping.categoryShapes`                                                         | ts-lib-viz picks the glyph for each category                                                             |
+| `ScatterPlotInteractive`                  | A `categorical` `sizeMapping` (`categorySizes`), `sizeMapping.min`, `sizeMapping.max` | Every point at the default size; a continuous size spans the data's own range                            |
+| `PlateMap`                                | `regions[].fillColor`                                                                 | Region outlines are drawn, fills are not                                                                 |
+| `PlateMap`                                | `markerShape` other than `circle` or `square`                                         | Wells draw as points, so only those two shapes are drawn                                                 |
+| `LinePlot`                                | A series' `symbol`                                                                    | Every marker is a circle                                                                                 |
+| `ScatterPlot`                             | A series' `symbol` and `size`                                                         | Circles at `markerSize`; the `stacked` variant gives each series its own glyph                           |
+| `Histogram`                               | A series' `autobinx`, `opacity`, `lineWidth`; the chart's `bargap`                    | One shared bin grid (from `xbins` when stated), solid bars, a 2px fitted curve, ts-lib-viz's bar spacing |
+| `PieChart`                                | `rotation`                                                                            | The default start angle                                                                                  |
+
+`PlateMap` also draws its x-axis title under the plate rather than above it, and places its colour bar on the edge `legendConfig.position` names.
+
+### Other changes you may notice
+
+- **A chart's `height` is the whole figure,** title and legend included, as it was in 1.1.x. A chart
+  without a `height` still fills its container. A chart too short for its own title and legend keeps
+  a 48px plot and runs past its box.
+- **The kit's typeface is Inter Tight** instead of Inter. It is the narrower cut, so the same text
+  sets slightly narrower. Column widths in dense tables and filter lists can shift, so check any
+  layout you tuned to the old widths.
+- **React 18.2+ is supported** alongside React 19. Nothing changes for React 19 apps.
+- **Prefer `Chart` in new code.** The chart components (`LinePlot`, `Histogram` and the rest) keep
+  their names and props and render through `Chart`. They and the Plotly peer are planned for removal
+  in 2.0. See [Charts: one `Chart` component](#charts-one-chart-component).
+
+## Charts: one `Chart` component
+
+Every chart the kit draws is available from one component, `Chart`. Pick the chart with `type` and pass the props that chart documents:
+
+```tsx
+<Chart type="histogram" dataSeries={[{ name: "Peaks", x: heights }]} title="Peak heights" />
+<Chart type="plateMap" data={wells} plateFormat="384" title="Screen" />
+```
+
+The chart components (`LinePlot`, `Histogram`, `PlateMap`, and the rest) are still exported with the same props. Each one renders
+through `Chart`, so nothing you already use changes. Prefer `Chart` in new code.
+
+| `type`                                                          | Component it renders              | Differences from the Plotly charts                                                              |
+| --------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `line`, `area`, `bar`, `histogram`, `boxplot`, `scatter`, `pie` | `LinePlot`, `AreaPlot`, and so on | Some props have no ts-lib-viz equivalent and are ignored; see each component's JSDoc            |
+| `scatterInteractive`                                            | `ScatterPlotInteractive`          | `tooltip.content`, `tooltip.enabled`, `showColorBar` and `colorMapping.colorScale` are ignored  |
+| `chromatogram`, `stackedChromatogram`, `electropherogram`       | `Chromatogram`, and so on         | Click and hover selection, annotation arrows and the Plotly spline are not supported            |
+| `plateMap`                                                      | `PlateMap`                        | One point per well. Region fills, the x-axis title position and the colour-bar placement differ |
+
+Plotly is still needed only by `ChartTooltip`, a public export that reads Plotly hover events. It and the Plotly peer go with the 2.0 removal.
 
 ## Migrating from v0.7.x to v1.0.0
 
@@ -28,7 +138,8 @@ Nothing else in the public API changed. React 19, Node 18+ and the TDP v4.x requ
 yarn add @tetrascience-npm/tetrascience-react-ui@^1.0.0
 
 # 2. Install only the optional peers your app actually uses (see table below)
-yarn add plotly.js-dist                        # if you render any chart
+yarn add @tetrascience-npm/ts-lib-viz          # if you render any chart
+yarn add plotly.js-dist                        # if you use ChartTooltip
 yarn add @streamdown/math @streamdown/mermaid  # if you import from the package root (see note)
 yarn add @rdkit/rdkit                          # if you use MoleculeStructure
 
@@ -58,12 +169,12 @@ TS2724: no exported member named 'Boxplot'. Did you mean 'BoxPlot'?
 
 ### 2. Removed components
 
-| v0.7.0     | Replacement                                                                      | Why                                                                                                          |
-| ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Drawer`   | `Sheet`                                                                          | Long deprecated ([SW-1917](https://tetrascience.atlassian.net/browse/SW-1917))                               |
-| `InputOTP` | `Input` (or your own composition)                                                | Long deprecated ([SW-1917](https://tetrascience.atlassian.net/browse/SW-1917))                               |
-| `DotPlot`  | **None.** Closest is `ScatterPlot`                                               | Dropped in the chart cleanup ([SW-2244](https://tetrascience.atlassian.net/browse/SW-2244)) — see note below |
-| `Heatmap`  | **None.** Closest is `PlateMap` for plate-shaped data, otherwise Plotly directly | Dropped in the chart cleanup ([SW-2244](https://tetrascience.atlassian.net/browse/SW-2244)) — see note below |
+| v0.7.0     | Replacement                                                                          | Why                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `Drawer`   | `Sheet`                                                                              | Long deprecated ([SW-1917](https://tetrascience.atlassian.net/browse/SW-1917))                               |
+| `InputOTP` | `Input` (or your own composition)                                                    | Long deprecated ([SW-1917](https://tetrascience.atlassian.net/browse/SW-1917))                               |
+| `DotPlot`  | **None.** Closest is `ScatterPlot`                                                   | Dropped in the chart cleanup ([SW-2244](https://tetrascience.atlassian.net/browse/SW-2244)) — see note below |
+| `Heatmap`  | **None.** Closest is `PlateMap` for plate-shaped data, otherwise ts-lib-viz directly | Dropped in the chart cleanup ([SW-2244](https://tetrascience.atlassian.net/browse/SW-2244)) — see note below |
 
 `DotPlot` and `Heatmap` have no drop-in successor, and unlike `Drawer`/`InputOTP` they were never
 formally deprecated — they disappeared as part of a Storybook rename cleanup. Whether that removal
@@ -95,7 +206,8 @@ RDKit or the markdown plugin stack into your `node_modules`. Install what you us
 
 | You use…                                                                         | Install                                                          |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Any `charts/` component                                                          | `plotly.js-dist`                                                 |
+| `Chart` or any `charts/` component                                               | `@tetrascience-npm/ts-lib-viz`                                   |
+| `ChartTooltip`                                                                   | `plotly.js-dist`                                                 |
 | `MessageResponse` / `Reasoning` (AI markdown)                                    | `@streamdown/math`, `@streamdown/mermaid`                        |
 | `MoleculeStructure`                                                              | `@rdkit/rdkit` (**plus a served WASM — see §5**)                 |
 | **Any import from the package root** (`@tetrascience-npm/tetrascience-react-ui`) | `@streamdown/math`, `@streamdown/mermaid` — see the caveat below |
@@ -117,10 +229,11 @@ RDKit or the markdown plugin stack into your `node_modules`. Install what you us
 > the barrel entirely. This fails loudly at build time, so it can never reach production silently.
 > Tracked in [SW-2472](https://tetrascience.atlassian.net/browse/SW-2472).
 
-A missing peer that _is_ only reached dynamically — `plotly.js-dist` — does **not** fail the build.
-Under Vite/Rollup it resolves to an empty stub and surfaces at runtime as a console error from the
-loader (`Failed to load 'plotly.js-dist' …`) with the chart never rendering. If your charts render
-blank after upgrading, check that `plotly.js-dist` is installed.
+A missing peer that _is_ only reached dynamically — `@tetrascience-npm/ts-lib-viz` for the charts,
+`plotly.js-dist` for `ChartTooltip` — does **not** fail the build. Under Vite/Rollup it resolves to a
+stub and surfaces at runtime as a console error from the loader
+(`Failed to load '@tetrascience-npm/ts-lib-viz' …`), with the chart staying an empty box of its own
+size. If your charts render blank after upgrading, check that `@tetrascience-npm/ts-lib-viz` is installed.
 
 ### 5. `MoleculeStructure` also needs the RDKit WASM served
 

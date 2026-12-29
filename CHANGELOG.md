@@ -1,3 +1,40 @@
+# [1.2.1](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.2.0...v1.2.1) (2026-12-17)
+
+1.2.0 was tagged but not published to npm, so this is the first release of the ts-lib-viz charts.
+Upgrading from 1.1.x, follow [MIGRATION.md](./MIGRATION.md#migrating-from-v11x-to-v120).
+
+### Upgrade notes
+
+- **A chart's `height` is the whole figure,** title and legend included, as it was in 1.1.x. The
+  1.2.0 betas read it as the plot's alone and drew the title and legend on top, so a titled chart ran
+  past its box. If you raised `height` on a 1.2.0 beta to make room for them, lower it again
+  ([#270](https://github.com/tetrascience/ts-lib-ui-kit/pull/270))
+
+### Bug Fixes
+
+- UXT-452 Keep charts with a stated height inside their box ([#270](https://github.com/tetrascience/ts-lib-ui-kit/pull/270)) ([6fce823](https://github.com/tetrascience/ts-lib-ui-kit/commit/6fce823376b554649a1729f64f8a964683b9e450))
+- UXT-453 Accept any ts-lib-viz 0.x from 0.1.6 as the optional peer ([#271](https://github.com/tetrascience/ts-lib-ui-kit/pull/271)) ([308bd0f](https://github.com/tetrascience/ts-lib-ui-kit/commit/308bd0f888ebc1f5fed1f57c43f00ee421269857))
+
+# [1.2.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.1.0...v1.2.0) (2026-12-15)
+
+### Features
+
+- UXT-251 Draw the charts with ts-lib-viz and add a Chart component ([#246](https://github.com/tetrascience/ts-lib-ui-kit/pull/246)) ([f772af3](https://github.com/tetrascience/ts-lib-ui-kit/commit/f772af3b6881bd67fa4fabe48516d991cd938930))
+- UXT-255 Ship Inter Tight as the kit typeface ([#261](https://github.com/tetrascience/ts-lib-ui-kit/pull/261)) ([5b7fe0a](https://github.com/tetrascience/ts-lib-ui-kit/commit/5b7fe0a83dfd8953f42c108c03400d436e67d5b8))
+- UXT-77 Support React 18 consumers with ref forwarding ([#231](https://github.com/tetrascience/ts-lib-ui-kit/pull/231)) ([359bde2](https://github.com/tetrascience/ts-lib-ui-kit/commit/359bde28e5a61cd75651132391991cbf6393fb84))
+
+### Bug Fixes
+
+- SW-2624 wait for the Select listbox before querying its options ([#225](https://github.com/tetrascience/ts-lib-ui-kit/pull/225)) ([bff78b0](https://github.com/tetrascience/ts-lib-ui-kit/commit/bff78b008e2543d4a07b2e487b8ae12dd2cef764))
+- UXT-178 Truncate the shell breadcrumb instead of painting over header actions ([#250](https://github.com/tetrascience/ts-lib-ui-kit/pull/250)) ([4db69e6](https://github.com/tetrascience/ts-lib-ui-kit/commit/4db69e613e509c47a9ef89b9056c76e919c0a219))
+- UXT-254 Bound the accordion group with a border ([#241](https://github.com/tetrascience/ts-lib-ui-kit/pull/241)) ([6d8659a](https://github.com/tetrascience/ts-lib-ui-kit/commit/6d8659ad2fdbe2a03d42be35ee0d88702390451c))
+- UXT-271 Let full-height pages fill the shell when the build-info footer shows ([#242](https://github.com/tetrascience/ts-lib-ui-kit/pull/242)) ([b78772b](https://github.com/tetrascience/ts-lib-ui-kit/commit/b78772b5d38d3c07fc7962568873e6f9741557ea))
+- UXT-296 AssistantDockControls carries the kit's selected state ([#247](https://github.com/tetrascience/ts-lib-ui-kit/pull/247)) ([908f219](https://github.com/tetrascience/ts-lib-ui-kit/commit/908f21932f178bc9c67ec14c22bf07c1adf8d022))
+- UXT-297 Lighten dark muted-foreground to clear AA on lifted surfaces ([#248](https://github.com/tetrascience/ts-lib-ui-kit/pull/248)) ([768552a](https://github.com/tetrascience/ts-lib-ui-kit/commit/768552a2381ff04197fa803c5d7a014ab17aeff6))
+- UXT-298 Keep all four edges on segmented ToggleGroup items ([#249](https://github.com/tetrascience/ts-lib-ui-kit/pull/249)) ([fc07425](https://github.com/tetrascience/ts-lib-ui-kit/commit/fc07425fcfdec82114391bacee3c0785c612e67f))
+- UXT-313 Remember assistant visibility and treat no assistant as hidden ([#260](https://github.com/tetrascience/ts-lib-ui-kit/pull/260)) ([62a4ec8](https://github.com/tetrascience/ts-lib-ui-kit/commit/62a4ec8d71a3f54ad9e128bee420733838a29b75))
+- UXT-436 Skip the hidden side-nav resize handle in the tab order ([99c2051](https://github.com/tetrascience/ts-lib-ui-kit/commit/99c205193313eba33e46cb34c3aace241a159d06))
+
 # [1.1.0](https://github.com/tetrascience/ts-lib-ui-kit/compare/v1.0.0...v1.1.0) (2026-10-16)
 
 No breaking API changes, but the first two notes below change what you see without opting in. Read

@@ -128,10 +128,9 @@ describe("VizChart filling its parent", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  const resize = async (element: Element, property: "clientHeight" | "offsetHeight", height: number) => {
-    Object.defineProperty(element, property, { configurable: true, value: height });
+  const resize = async (element: Element) => {
     await act(async () => {
-      for (const entry of observed) if (entry.element === element) entry.notify(height);
+      for (const entry of observed) if (entry.element === element) entry.notify(320);
     });
   };
 
@@ -139,12 +138,10 @@ describe("VizChart filling its parent", () => {
     await render({});
     const box = document.querySelector("[data-ts-chart-box]")!;
     const flow = box.firstElementChild!;
-
-    await resize(flow, "offsetHeight", 352);
-    await resize(box, "clientHeight", 352);
     expect(flow.className).not.toContain("absolute");
 
-    await resize(flow, "offsetHeight", 320);
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 352 });
+    await resize(flow);
     expect(flow.className).toContain("absolute");
   });
 });

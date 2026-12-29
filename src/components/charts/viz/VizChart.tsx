@@ -142,14 +142,19 @@ export function VizChart({
   const [parentHasHeight, setParentHasHeight] = useState(true);
   const [flowRef, flowSize] = useElementSize<HTMLDivElement>();
   useLayoutEffect(() => {
-    const given = wrapperRef.current?.clientHeight ?? 0;
-    // Checked again on every resize, for a parent that opens after mount. It settles: in flow, the
-    // wrapper differs from the chart only when the parent sets its height, and that height then holds.
-    setParentHasHeight((filling) => {
-      if (height !== undefined) return true;
-      if (filling) return given > 0;
-      return given > 0 && Math.abs(given - (flowRef.current?.offsetHeight ?? given)) > 1;
-    });
+    const wrapper = wrapperRef.current;
+    const flow = flowRef.current;
+    if (height !== undefined || !wrapper || !flow) {
+      setParentHasHeight(true);
+      return;
+    }
+    // Checked again on every resize, for a parent that opens after mount. The chart is taken out of
+    // flow for the reading, so the answer does not depend on which way the chart is laid out now.
+    const { position } = flow.style;
+    flow.style.position = "absolute";
+    const given = wrapper.clientHeight;
+    flow.style.position = position;
+    setParentHasHeight(given > 0);
   }, [height, wrapperRef, flowRef, measured, flowSize]);
   const fillsParent = height === undefined && parentHasHeight;
 

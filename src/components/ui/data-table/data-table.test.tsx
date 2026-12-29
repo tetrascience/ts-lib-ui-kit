@@ -999,6 +999,65 @@ describe("DataTable default sort function", () => {
     expect(firstColumnCells().slice(0, 3)).toEqual(["Plate 1", "Plate 2", "Plate 3"]);
   });
 
+  describe("with rows after the first ten", () => {
+    interface Sample {
+      id: number;
+      label: string;
+      nested: { code: string };
+      when: Date;
+    }
+    // Twelve rows in reverse order, so an ascending sort has to move them.
+    const samples: Sample[] = Array.from({ length: 12 }, (_, i) => ({
+      id: i,
+      label: `Plate ${12 - i}`,
+      nested: { code: `B${12 - i}` },
+      when: new Date(2026, 0, 12 - i),
+    }));
+    const sortFirstColumn = (columns: DataTableColumnDef<Sample>[]) => {
+      render(<DataTable columns={columns} data={samples} enableSorting />);
+      // A column group's own header has no sort button.
+      flushSync(() => sortButtons().find(Boolean)!.click());
+      return firstColumnCells().slice(0, 3);
+    };
+
+    it("reads an accessorFn column", () => {
+      expect(sortFirstColumn([{ id: "label", accessorFn: (row) => row.label, header: "Label" }])).toEqual([
+        "Plate 1",
+        "Plate 2",
+        "Plate 3",
+      ]);
+    });
+
+    it("reads a dotted accessorKey", () => {
+      expect(sortFirstColumn([{ accessorKey: "nested.code", header: "Code" }])).toEqual(["B1", "B2", "B3"]);
+    });
+
+    it("reads the columns of a column group", () => {
+      const grouped = [
+        { id: "group", header: "Group", columns: [{ id: "label", accessorKey: "label", header: "Label" }] },
+      ] as DataTableColumnDef<Sample>[];
+      expect(sortFirstColumn(grouped)).toEqual(["Plate 1", "Plate 2", "Plate 3"]);
+    });
+
+    it("sorts a Date column by time", () => {
+      const columns: DataTableColumnDef<Sample>[] = [
+        { id: "when", accessorKey: "when", header: "When", cell: ({ row }) => row.original.when.getDate() },
+      ];
+      // A column of dates sorts newest first on the first click, as in v1.2.x.
+      expect(sortFirstColumn(columns)).toEqual(["12", "11", "10"]);
+    });
+
+    it("leaves a column that cannot sort, or has no accessor, as it is", () => {
+      const columns: DataTableColumnDef<Sample>[] = [
+        { id: "label", accessorKey: "label", header: "Label", enableSorting: false },
+        { id: "actions", header: "Actions", cell: () => "edit" },
+      ];
+      render(<DataTable columns={columns} data={samples} enableSorting />);
+      expect(sortButtons()).toEqual([null, null]);
+      expect(firstColumnCells()[0]).toBe("Plate 12");
+    });
+  });
+
   it("keeps a column's own sortFn in a small table", () => {
     const columns: DataTableColumnDef<Assay>[] = [{ ...assayColumns[0]!, sortFn: "alphanumeric" }];
     render(<DataTable columns={columns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);

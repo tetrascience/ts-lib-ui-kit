@@ -1,8 +1,9 @@
 # Migration Guides
 
-- **[v1.2.x → v1.3.0](#migrating-from-v12x-to-v130)** — next release. `DataTable` runs on TanStack
-  Table v9: column types and the `useDataTable().table` instance change.
-- [v1.1.x → v1.2.0](#migrating-from-v11x-to-v120) — current release. Charts draw through
+- [v1.2.x → v1.3.0](#migrating-from-v12x-to-v130) — next release. `DataTable` runs on TanStack
+  Table v9: column types and the `useDataTable().table` instance change. `TDPLink` is no longer
+  underlined at rest.
+- **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
   peer dependencies, per-component imports.
@@ -14,7 +15,8 @@
 ## Migrating from v1.2.x to v1.3.0
 
 > **Jira:** [UXT-472](https://tetrascience.atlassian.net/browse/UXT-472) (DataTable on TanStack
-> Table v9, keyboard sort, `aria-sort`, `getRowId`)
+> Table v9, keyboard sort, `aria-sort`, `getRowId`) ·
+> [UXT-342](https://tetrascience.atlassian.net/browse/UXT-342) (link style)
 
 `DataTable` moves from TanStack Table v8 to v9. A table that passes plain column objects and data
 renders, sorts, pages, filters and groups as before. The changes below are **breaking** for an app
@@ -140,6 +142,19 @@ const getRowId = (row: Row) => row.id;
 - An app that imports `@tanstack/react-table` itself resolves its own copy. Keep it on v9 if you
   pass its types to the kit. Under Jest that import needs your own transform for the package, as
   any ES-module-only dependency does.
+
+### `TDPLink` is no longer underlined at rest
+
+`TDPLink` now shows its underline on hover only, matching the `link` variants of `Button` and
+`Badge`.
+
+- **Add `className="underline"` to a `TDPLink` inside a block of body text.** Without the underline
+  the link differs from the surrounding text by colour alone, at about 2.1:1, below the 3:1 that
+  WCAG 1.4.1 requires. A link that stands on its own (a table cell, a toolbar, a card footer) needs
+  no change.
+- **An app's own global `a { color: … }` rule now applies to `TDPLink`.** The colour used to be an
+  inline style; it is now the layered `text-primary` utility class, which any unlayered rule
+  outranks. Pass a colour class through `className` to set it per link.
 
 ---
 

@@ -1,11 +1,32 @@
 # Migration Guides
 
+- [v1.2.x → v1.3.0](#migrating-from-v12x-to-v130) — next release. `TDPLink` is no longer underlined
+  at rest.
 - **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
   peer dependencies, per-component imports.
 - [Legacy: atom/molecule/organism → shadcn/Radix UI](#migration-guide-ts-lib-ui-kit-v2-shadcnradix-ui)
   — the older restructure, kept for apps still on the pre-shadcn architecture.
+
+---
+
+## Migrating from v1.2.x to v1.3.0
+
+> **Jira:** [UXT-342](https://tetrascience.atlassian.net/browse/UXT-342) (link style)
+
+### `TDPLink` is no longer underlined at rest
+
+`TDPLink` now shows its underline on hover only, matching the `link` variants of `Button` and
+`Badge`.
+
+- **Add `className="underline"` to a `TDPLink` inside a block of body text.** Without the underline
+  the link differs from the surrounding text by colour alone, at about 2.1:1, below the 3:1 that
+  WCAG 1.4.1 requires. A link that stands on its own (a table cell, a toolbar, a card footer) needs
+  no change.
+- **An app's own global `a { color: … }` rule now applies to `TDPLink`.** The colour used to be an
+  inline style; it is now the layered `text-primary` utility class, which any unlayered rule
+  outranks. Pass a colour class through `className` to set it per link.
 
 ---
 

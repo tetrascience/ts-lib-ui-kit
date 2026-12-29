@@ -283,8 +283,8 @@ import {
 There is one style for text links: primary colour and no underline at rest
 (`text-primary`), an underline with a 2px offset on hover
 (`hover:underline underline-offset-2`), and a visible focus ring on keyboard
-focus. `TDPLink` and the `Button` `link` variant both follow it. A link inside a
-block of body text adds `className="underline"`, because colour alone does not
+focus. `TDPLink` and the `link` variants of `Button` and `Badge` follow it. A link
+inside a block of body text adds `className="underline"`, because colour alone does not
 distinguish it from the surrounding text (WCAG 1.4.1).
 
 ### Accessibility Requirements

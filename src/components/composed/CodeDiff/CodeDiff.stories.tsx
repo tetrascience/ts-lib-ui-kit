@@ -166,6 +166,9 @@ export const Default: Story = {
       expect(token?.style.getPropertyValue("--shiki-light")).toMatch(/^var\(--shiki-/);
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5978" },
+  },
 };
 
 export const Unified: Story = {
@@ -182,6 +185,9 @@ export const Unified: Story = {
     // Removed lines come before the added lines that replace them.
     expect(markers(viewer).join("")).toMatch(/^-\+-+\++$/);
     expectTokenColors(viewer);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5979" },
   },
 };
 
@@ -208,6 +214,9 @@ export const CollapseUnchanged: Story = {
     expect(folds[2]).toHaveTextContent("");
     // The changed line and three lines of context on each side stay visible.
     expect(viewer.querySelectorAll('[data-slot="code-diff-row"]')).toHaveLength(14);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5980" },
   },
 };
 
@@ -249,6 +258,9 @@ export const ExpandFoldWithKeyboard: Story = {
       expect(document.activeElement?.querySelector(LINE_NUMBER)).toHaveTextContent("44");
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5981" },
+  },
 };
 
 const INDENTED_ORIGINAL = `def archive(run, ok):
@@ -287,6 +299,9 @@ export const IndentationChange: Story = {
     expect(viewer.querySelector(`${REMOVED_LINE} .diff-chars`)?.textContent).toBe(" ".repeat(8));
     expect(viewer.querySelector(`${ADDED_LINE} .diff-chars`)?.textContent).toBe(" ".repeat(4));
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5982" },
+  },
 };
 
 /** With `maxHeight`, a diff taller than the limit scrolls inside the viewer and becomes a tab stop. */
@@ -306,6 +321,9 @@ export const MaxHeight: Story = {
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
     await waitFor(() => expect(scroller).toHaveAttribute("tabindex", "0"));
     expect(scroller).toHaveAccessibleName("Diff, scrollable");
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5983" },
   },
 };
 
@@ -334,6 +352,9 @@ export const WordWrapWithoutLineNumbers: Story = {
     expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     const line = viewer.querySelector(ADDED_LINE);
     expect(line?.getBoundingClientRect().height).toBeGreaterThan(20);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5984" },
   },
 };
 
@@ -392,6 +413,7 @@ function CommentBox({ line, onClose }: { line: CodeDiffLine; onClose: () => void
  */
 export const LineActionsAndAnnotations: Story = {
   parameters: {
+    zephyr: { testCaseId: "SW-T5985" },
     docs: {
       source: {
         language: "tsx",
@@ -587,7 +609,10 @@ function contrastOf(element: Element, root: Element) {
  */
 export const TokenContrast: Story = {
   tags: ["!dev", "!autodocs"],
-  parameters: { docs: { canvas: { sourceState: "none" } } },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5986" },
+    docs: { canvas: { sourceState: "none" } },
+  },
   render: () => (
     <div className="grid gap-4 md:grid-cols-2">
       {["light", "dark"].map((scheme) => (

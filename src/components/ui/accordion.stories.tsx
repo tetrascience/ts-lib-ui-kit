@@ -169,7 +169,7 @@ export const LeadingIcon: Story = {
     </Accordion>
   ),
   parameters: {
-    zephyr: { testCaseId: "" },
+    zephyr: { testCaseId: "SW-T5973" },
   },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);

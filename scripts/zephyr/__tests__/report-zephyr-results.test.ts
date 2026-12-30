@@ -714,6 +714,16 @@ describe("report-zephyr-results", () => {
       expect(summary).toContain("Pass **SW-R123** to QE for the v1.3.0 release.");
     });
 
+    it("should not let a hand-typed cycle key add markdown to the summary", () => {
+      const summary = buildRunSummary(
+        { cycleKey: 'SW-R1](https://evil.example "x") [y', source: "explicit" },
+        { passed: 1, failed: 0, errors: 0 },
+      );
+
+      expect(summary).not.toContain("evil.example");
+      expect(summary).toContain("**Cycle:** [SW-R1httpsevilexamplexy](");
+    });
+
     it("should omit the release details for a branch run", () => {
       vi.stubEnv("GITHUB_ACTIONS_URL", "");
 

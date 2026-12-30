@@ -32,12 +32,14 @@ permissions:
 
 jobs:
   report:
-    # One report at a time per release tag, so two runs for the same release can't
-    # both miss the cycle (or its folder) and create it twice. A concurrency group
-    # keeps only one pending job, so every other ref gets a group of its own (the
-    # run id) and none of its reports is ever dropped from the queue.
+    # One release report at a time, across all tags: two runs must not both miss a
+    # release's cycle, or the folder its whole major shares, and create it twice.
+    # A concurrency group keeps only one pending job, so every other ref gets a
+    # group of its own (the run id) and none of its reports is ever dropped from
+    # the queue. Three release reports overlapping would drop the middle one; it
+    # shows as a cancelled run and can be re-run.
     concurrency:
-      group: zephyr-report-${{ startsWith(github.event.workflow_run.head_branch, 'v') && github.event.workflow_run.head_branch || github.run_id }}
+      group: zephyr-report-${{ startsWith(github.event.workflow_run.head_branch, 'v') && 'release' || github.run_id }}
       cancel-in-progress: false
     # Run on workflow_run (when Storybook Tests completes) or workflow_dispatch (manual).
     # For the workflow_run path, require the triggering run to originate from THIS
@@ -94,8 +96,9 @@ jobs:
 
       # A Storybook Tests run on a release tag (tag push, or a manual dispatch with
       # ref=vX.Y.Z) reports `head_branch` as the tag name. A branch can carry the
-      # same name, so the run counts as a release only when the tag exists in this
-      # repository and points at the commit that was tested. The reporter is the one
+      # same name, so the run counts as a release only when it recorded a tag ref
+      # in its artifact, and the tag exists in this repository and points at the
+      # commit that was tested. The reporter is the one
       # checked out from that commit, so a tag cut before it understood
       # ZEPHYR_RELEASE_TAG is not a release run either: it keeps the per-branch
       # cycle and its cache. The ref name is read from the environment, never
@@ -107,9 +110,14 @@ jobs:
           HEAD_REF: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && grep -q ZEPHYR_RELEASE_TAG scripts/zephyr/report-zephyr-results.ts; then
+          tested_ref=$(cat test-results/tested-ref.txt 2>/dev/null || true)
+          if [[ "$HEAD_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$tested_ref" == "refs/tags/$HEAD_REF" ]] &&
+            grep -q ZEPHYR_RELEASE_TAG scripts/zephyr/report-zephyr-results.ts; then
             # Lists the tag and, for an annotated tag, the commit it peels to (last).
-            tag_sha=$(git ls-remote origin "refs/tags/$HEAD_REF" "refs/tags/$HEAD_REF^{}" | tail -n 1 | cut -f 1)
+            # Captured on its own line so a failed lookup fails the step rather
+            # than reading as "no such tag".
+            remote_tags=$(git ls-remote origin "refs/tags/$HEAD_REF" "refs/tags/$HEAD_REF^{}")
+            tag_sha=$(printf '%s\n' "$remote_tags" | tail -n 1 | cut -f 1)
             if [[ -n "$tag_sha" && "$tag_sha" == "$HEAD_SHA" ]]; then
               echo "tag=$HEAD_REF" >> "$GITHUB_OUTPUT"
               echo "Release tag run: $HEAD_REF"

@@ -5,9 +5,11 @@ on:
   # A release tag (created by the Release workflow) runs the suite against that
   # tag; "Report Test Results to Zephyr" then files the results in that release's
   # test cycle, under its major's folder, for QE. See CONTRIBUTING.md › Release Process.
+  # Full releases only (`vX.Y.Z`): a prerelease tag would otherwise be reported as
+  # a branch and get a cycle of its own.
   push:
     tags:
-      - "v*"
+      - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
     inputs:
       test_cases:
@@ -69,6 +71,13 @@ jobs:
         continue-on-error: true
         id: test_filtered
 
+      # The Zephyr report workflow only sees this run's ref *name*, which a branch
+      # and a tag can share. Recording the full ref lets it tell a release tag run
+      # (`refs/tags/vX.Y.Z`) from a run on a same-named branch.
+      - name: 🏷️ Record the tested ref
+        if: always()
+        run: mkdir -p test-results && printf '%s\n' "$GITHUB_REF" > test-results/tested-ref.txt
+
       - name: 📊 Upload JUnit test results and screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -79,6 +88,7 @@ jobs:
           # result (replaces the previous S3-upload + URL-in-comment path).
           path: |
             test-results/storybook-junit.xml
+            test-results/tested-ref.txt
             test-results/screenshots/
           retention-days: 7
 

@@ -608,7 +608,10 @@ export interface ReportCounts {
  * whoever cut the release can hand the cycle to QE without opening the logs.
  */
 export function buildRunSummary(cycle: ResolvedCycle, counts: ReportCounts): string {
-  const { cycleKey, source, release } = cycle;
+  const { source, release } = cycle;
+  // A manual dispatch passes the cycle key in by hand; keep only what a key can
+  // hold, so it can't close the link and add markdown of its own to the summary.
+  const cycleKey = cycle.cycleKey.replace(/[^\w-]/g, "");
   const lines = [
     release ? `## Zephyr test cycle for ${release.tag}` : "## Zephyr test cycle",
     "",

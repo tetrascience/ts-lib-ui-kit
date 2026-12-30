@@ -763,6 +763,9 @@ export const LargeDataset: Story = {
       await waitFor(() => expect(canvas.getByText(`1–10 of ${READING_COUNT}`)).toBeInTheDocument());
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5991" },
+  },
 };
 
 // ---------------------------------------------------------------------------

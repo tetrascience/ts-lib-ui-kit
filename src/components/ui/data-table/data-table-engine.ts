@@ -496,7 +496,8 @@ function storesNumbersAsText(table: object): boolean {
   const raw = t._source?.raw;
   if (!raw) return false;
   const types = new Map<string, unknown>();
-  for (const field of t.getEntity().fields as readonly { id: string; type?: unknown }[]) types.set(field.id, field.type);
+  for (const field of t.getEntity().fields as readonly { id: string; type?: unknown }[])
+    types.set(field.id, field.type);
   return t.getAllLeafColumns().some((column) => {
     const kind = raw.get(column.id);
     if ((kind !== "number" && kind !== "boolean") || !column.getCanSort?.()) return false;

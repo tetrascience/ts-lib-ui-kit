@@ -697,6 +697,75 @@ export const Pagination: Story = {
 };
 
 // ---------------------------------------------------------------------------
+// LargeDataset — a sortable table of more than 10,000 rows runs on the engine
+// ---------------------------------------------------------------------------
+
+const READING_COUNT = 20_000;
+
+/** One reading has no value, to show where the engine sorts an empty cell. */
+const readingData: Row[] = Array.from({ length: READING_COUNT }, (_, index) => ({
+  id: `R-${String(index + 1).padStart(5, "0")}`,
+  instrument: `HPLC-${(index % 12) + 1}`,
+  value: index === 7 ? null : (index * 7919) % READING_COUNT,
+}));
+
+const readingColumns: DataTableColumnDef<Row>[] = [
+  { accessorKey: "id", header: "Reading" },
+  { accessorKey: "instrument", header: "Instrument" },
+  { accessorKey: "value", header: "Value" },
+];
+
+/**
+ * A sortable table of more than 10,000 rows sorts and filters on the
+ * tesseract-tables engine, and builds rows for the page on screen alone. The
+ * engine sorts an empty cell last in both directions.
+ */
+export const LargeDataset: Story = {
+  render: () => (
+    <DataTable columns={readingColumns} data={readingData} enableSorting enablePagination defaultPageSize={10}>
+      <DataTablePagination />
+    </DataTable>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const valueHeader = () => canvas.getAllByRole("columnheader")[2];
+    const values = () =>
+      canvas
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[2].textContent);
+    const present = readingData.flatMap((reading) => (typeof reading.value === "number" ? [reading.value] : []));
+    const firstTen = (ascending: boolean) =>
+      [...present]
+        .sort((a, b) => (ascending ? a - b : b - a))
+        .slice(0, 10)
+        .map(String);
+
+    await step("Draws the first page of every row", async () => {
+      expect(canvas.getByText(`1–10 of ${READING_COUNT}`)).toBeInTheDocument();
+      expect(canvas.getAllByRole("row")).toHaveLength(11);
+    });
+
+    await step("Sorts all the rows by value, with the empty reading on neither first page", async () => {
+      await userEvent.click(within(valueHeader()).getByRole("button"));
+      const ascending = valueHeader().getAttribute("aria-sort") === "ascending";
+      await waitFor(() => expect(values()).toEqual(firstTen(ascending)));
+
+      await userEvent.click(within(valueHeader()).getByRole("button"));
+      expect(valueHeader()).toHaveAttribute("aria-sort", ascending ? "descending" : "ascending");
+      await waitFor(() => expect(values()).toEqual(firstTen(!ascending)));
+    });
+
+    await step("A new sort from a later page goes back to the first", async () => {
+      await userEvent.click(canvas.getByLabelText("Next page"));
+      expect(canvas.getByText(`11–20 of ${READING_COUNT}`)).toBeInTheDocument();
+      await userEvent.click(within(canvas.getAllByRole("columnheader")[0]).getByRole("button"));
+      await waitFor(() => expect(canvas.getByText(`1–10 of ${READING_COUNT}`)).toBeInTheDocument());
+    });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // WithCustomChildren — covers the restSlots branch in categorizeSlots
 // ---------------------------------------------------------------------------
 

@@ -202,10 +202,38 @@ This library uses **Tailwind CSS 4** with design tokens defined as CSS custom pr
 | Import path                                                  | Use case                                                                                                                                                                            |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@tetrascience-npm/tetrascience-react-ui/index.css`          | **Pre-built CSS** — for an app that owns its document. Import once at your app root.                                                                                                |
-| `@tetrascience-npm/tetrascience-react-ui/index.tailwind.css` | **Tailwind source** — for apps that run their own Tailwind build and want to extend/override tokens.                                                                                |
+| `@tetrascience-npm/tetrascience-react-ui/index.tailwind.css` | **Tailwind source** — for apps that run their own Tailwind 4 build and want the kit's tokens as utilities. See [With your own Tailwind build](#with-your-own-tailwind-build).       |
 | `@tetrascience-npm/tetrascience-react-ui/index.scoped.css`   | **Scoped CSS** — for code that renders inside a document it does _not_ own (a microfrontend remote, an embedded widget). See [Embedding in a host page](#embedding-in-a-host-page). |
 
 Most consumers only need `index.css`.
+
+#### With your own Tailwind build
+
+`index.css` is compiled: it carries the utilities the kit's components use, but registers nothing
+in _your_ Tailwind build, so `bg-primary` or `bg-muted/50` in your own markup only work if you map
+each token with a hand-written `@theme` block. `index.tailwind.css` is the uncompiled source
+instead. Import it after Tailwind (4.1 or later), in place of `index.css`:
+
+```css
+@import "tailwindcss";
+@import "@tetrascience-npm/tetrascience-react-ui/index.tailwind.css";
+```
+
+Your build then gets:
+
+- every kit token as a Tailwind theme value, so `bg-primary`, `text-muted-foreground`,
+  `bg-warning/10`, `rounded-xl`, `text-2xs` and the rest are generated on demand from your markup;
+- the kit's custom variants (`data-open:`, …), `@utility` classes (`ts-border-glow`, …) and
+  animations. Its `dark:` variant keys off the `.dark` class, replacing Tailwind's
+  `prefers-color-scheme` default;
+- the utilities the kit's own components use (listed in the file, so your build never has to
+  scan the kit's package), its component CSS, base styles (border colour, body font) and the
+  brand font.
+
+Delete any `@theme` block you wrote to bridge the kit's tokens. To add your own tokens or change
+a theme value, write a `@theme` block after the import; to retheme at runtime, override the CSS
+variables as in [Theming](#theming). Import one entry, not both: `index.css` duplicates the same
+rules.
 
 #### What the stylesheet does — and does not — claim
 

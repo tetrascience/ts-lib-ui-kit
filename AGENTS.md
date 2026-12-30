@@ -372,6 +372,15 @@ other TDP page until a reload (PUI-5962). The rules, enforced by
 - **Never select `html`, `body`, `:root` or `*` outside `@layer base`** and add
   to that layer only what a preflight legitimately owns.
 
+`dist/index.tailwind.css` is the Tailwind **source**, not compiled CSS (UXT-230): apps with
+their own Tailwind build import it after `@import "tailwindcss"` so the kit's `@theme`
+registrations reach their build.
+[`scripts/build/build-tailwind-source.ts`](./scripts/build/build-tailwind-source.ts) makes it
+self-contained: it drops the `tailwindcss/*` imports, inlines `tw-animate-css` and
+`shadcn/tailwind.css`, copies the font next to it, lists the utility classes the built JS uses in `@source inline(…)` (Yarn PnP keeps
+packages zipped, where Tailwind's scanner cannot read them), and appends every
+`src/**/*.scss`, compiled. The leak audit compiles the file as an app would before checking it.
+
 `dist/index.scoped.css` is generated from `dist/index.css` by
 [`scripts/build/build-scoped-css.ts`](./scripts/build/build-scoped-css.ts): every
 unlayered rule plus the `ts-ui-kit` and `base` layers is confined to

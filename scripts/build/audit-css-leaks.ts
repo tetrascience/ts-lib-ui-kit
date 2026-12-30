@@ -19,12 +19,18 @@
  * `ts-`-prefixed class, one of the registered component class prefixes, or
  * the token hooks `:root` / `:host` / `.dark`.
  *
+ * `index.tailwind.css` is a Tailwind source, not compiled CSS (UXT-230), so it is
+ * audited as an app's build would emit it: compiled after `@import "tailwindcss"`.
+ *
  * Run after `yarn build`: `yarn tsx scripts/build/audit-css-leaks.ts`.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { compile } from "@tailwindcss/node";
+import { Scanner } from "@tailwindcss/oxide";
 import postcss, { type ChildNode, type Container } from "postcss";
 
 import { KIT_LAYER, SCOPED_LAYERS, SCOPE_SELECTOR, UNSCOPABLE_AT_RULES } from "./scope-kit-css";
@@ -178,11 +184,26 @@ export function layerOrderViolations(css: string): string[] {
 }
 
 /** The stylesheets the package publishes, and the bar each is held to. */
-export const AUDITED_STYLESHEETS: ReadonlyArray<{ file: string; mode: AuditMode }> = [
+export const AUDITED_STYLESHEETS: ReadonlyArray<{ file: string; mode: AuditMode; tailwindSource?: true }> = [
   { file: "index.css", mode: "global" },
-  { file: "index.tailwind.css", mode: "global" },
+  { file: "index.tailwind.css", mode: "global", tailwindSource: true },
   { file: "index.scoped.css", mode: "scoped" },
 ];
+
+// The kit's own Tailwind, so the dist directory under audit need not sit inside the repo.
+const TAILWIND_CSS = path.join(path.dirname(createRequire(import.meta.url).resolve("tailwindcss")), "../index.css");
+
+/** What an app's own Tailwind build emits for `file`, given the utility classes in the app's own markup. */
+export async function compileAsApp(file: string, appCandidates: string[] = []): Promise<string> {
+  const base = path.dirname(file);
+  const input = `@import "tailwindcss" source(none);\n@import "./${path.basename(file)}";\n`;
+  const compiler = await compile(input, {
+    base,
+    onDependency: () => {},
+    customCssResolver: async (id) => (id === "tailwindcss" ? TAILWIND_CSS : undefined),
+  });
+  return compiler.build([...new Scanner({ sources: compiler.sources }).scan(), ...appCandidates]);
+}
 
 export interface AuditResult {
   file: string;
@@ -192,23 +213,26 @@ export interface AuditResult {
   misorderedLayers: string[];
 }
 
-export function auditDist(distDir: string): AuditResult[] {
-  return AUDITED_STYLESHEETS.map(({ file, mode }) => {
-    const css = fs.readFileSync(path.join(distDir, file), "utf8");
-    return {
-      file,
-      mode,
-      leaks: collectLeaks(css, mode),
-      layerOrder: effectiveLayerOrder(css),
-      misorderedLayers: layerOrderViolations(css),
-    };
-  });
+export async function auditDist(distDir: string): Promise<AuditResult[]> {
+  return Promise.all(
+    AUDITED_STYLESHEETS.map(async ({ file, mode, tailwindSource }) => {
+      const target = path.join(distDir, file);
+      const css = tailwindSource ? await compileAsApp(target) : fs.readFileSync(target, "utf8");
+      return {
+        file,
+        mode,
+        leaks: collectLeaks(css, mode),
+        layerOrder: effectiveLayerOrder(css),
+        misorderedLayers: layerOrderViolations(css),
+      };
+    }),
+  );
 }
 
 // CLI: `yarn tsx scripts/build/audit-css-leaks.ts [distDir]`
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const distDir = path.resolve(process.argv[2] ?? "dist");
-  const results = auditDist(distDir);
+  const results = await auditDist(distDir);
   let failed = false;
   for (const { file, mode, leaks, layerOrder, misorderedLayers } of results) {
     const order = layerOrder.join(" < ");

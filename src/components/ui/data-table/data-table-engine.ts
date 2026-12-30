@@ -142,11 +142,18 @@ function isActive(condition: EngineFilterCondition): boolean {
 /** Per data array, whether each key's values are text the engine reads as the filter does. */
 const plainKeys = new WeakMap<object, Map<string, boolean>>();
 
+/** A character outside ASCII, where a regex's case folding and `toLowerCase()` can disagree. */
+const NON_ASCII = /[\u0080-\uFFFF]/;
+
 /**
- * Whether every value under `key` is absent or of one type among string, number
- * and boolean. The engine stores such a column whole and its text is
- * `String(value)`, which is what the filter compares. A column that mixes
- * types, or holds dates, arrays or objects, is filtered before the engine.
+ * Whether every value under `key` is absent or of one type among ASCII
+ * strings, numbers and booleans. The engine stores such a column whole and its
+ * text is `String(value)`, which is what the filter compares. A column that
+ * mixes types, or holds dates, arrays or objects, is filtered before the
+ * engine. So is text outside ASCII: the kit's filter compares lower-cased
+ * text, and the engine's case-insensitive regex folds some letters otherwise
+ * (`"İ"` lower-cases to an `i` and a combining dot, which the regex `i` does
+ * not match; `"ς"` and `"σ"` match each other in the regex alone).
  */
 function isPlainKey(data: readonly RowData[], key: string): boolean {
   let known = plainKeys.get(data);
@@ -159,6 +166,7 @@ function isPlainKey(data: readonly RowData[], key: string): boolean {
       if (value === null || value === undefined) return true;
       const type = typeof value;
       if (type !== "string" && type !== "boolean" && !(type === "number" && Number.isFinite(value))) return false;
+      if (type === "string" && NON_ASCII.test(value as string)) return false;
       kind ??= type;
       return kind === type;
     });
@@ -212,7 +220,9 @@ function splitFilters<TCondition extends EngineFilterCondition>(
   const predicates: EnginePredicate[] = [];
   const rest: TCondition[] = [];
   for (const condition of active) {
-    if (keys.has(condition.columnId) && isPlainKey(data, condition.columnId)) predicates.push(predicateFor(condition));
+    const engines =
+      keys.has(condition.columnId) && !NON_ASCII.test(condition.value) && isPlainKey(data, condition.columnId);
+    if (engines) predicates.push(predicateFor(condition));
     else rest.push(condition);
   }
   return { predicates, rest };
@@ -356,14 +366,17 @@ const dataTableEngineFeature: TableFeature = {
     // was when the table received only the filtered rows. Each is kept until
     // the selection or its source model changes, as TanStack memoizes its own,
     // so `rows` is a stable dependency for an effect.
+    const nothingSelected = rowModelOf([]);
     const selectedOf = (source: () => AnyRowModel) => {
       let last: { selection: unknown; from: AnyRowModel; model: AnyRowModel } | null = null;
       return (): AnyRowModel => {
         const selection = (t.atoms.rowSelection?.get() as RowSelectionState | undefined) ?? NO_SELECTION;
+        // Answered before the source model is read: that model builds a row
+        // object for every matching row, which a "0 selected" label must not cost.
+        if (!Object.values(selection).some(Boolean)) return nothingSelected;
         const from = source();
         if (last?.selection !== selection || last.from !== from) {
-          const none = Object.keys(selection).length === 0;
-          last = { selection, from, model: rowModelOf(none ? [] : from.rows.filter((row) => selection[row.id])) };
+          last = { selection, from, model: rowModelOf(from.rows.filter((row) => selection[row.id])) };
         }
         return last.model;
       };

@@ -337,7 +337,7 @@ that is not drawing gets an empty `data` array, so it costs nothing.
   filters, whose one function per column cannot express the kit's per-row operators. A predicate
   must show exactly the rows `applyFilterCondition` shows: the parity test in
   `data-table-engine.test.tsx` runs every operator against it. A filter row the engine cannot
-  answer that way (dates, mixed types, a key no column stores) is applied to `data` first.
+  answer that way (dates, mixed types, text outside ASCII, whose case folding differs in a regex, a key no column stores) is applied to `data` first.
 - **The engine's select-all reads `table.getProjection()`**, which `dataTableEngineFeature`
   replaces to add the filter predicates. Keep the feature registered after `sourceFeature`.
 - **Row selection state lives in `DataTable`**, not in either table, so it outlives a switch

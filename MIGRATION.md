@@ -165,8 +165,8 @@ To move such a table onto the engine, drop the option, clean the values, or set
 `enableSorting: false` on the column.
 
 **Filtering shows the same rows as before.** The engine answers the `FilterCondition` operators by
-the rules `applyFilterCondition` has always used. A filter on a column of dates, of mixed types, or
-on a key that no column reads is applied before the engine, by the same rules.
+the rules `applyFilterCondition` has always used. A filter on a column of dates, of mixed types, of
+text outside ASCII, or on a key that no column reads is applied before the engine, by the same rules.
 
 **The table instance keeps its row models.** On `useDataTable().table`, `getRowModel()` and
 `getPaginatedRowModel()` hold the rows on screen. `getCoreRowModel()`, `getFilteredRowModel()` and

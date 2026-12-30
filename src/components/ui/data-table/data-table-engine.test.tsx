@@ -112,8 +112,8 @@ const condition = (columnId: string, operator: FilterOperator, value = ""): Filt
 });
 
 /** The rows the kit's own filter rules pass: the answer the engine has to give. */
-function expectedIds(filters: FilterCondition[]) {
-  return samples
+function expectedIds(filters: FilterCondition[], rows: Sample[] = samples) {
+  return rows
     .filter((sample) =>
       filters.every((filter) =>
         applyFilterCondition(
@@ -195,21 +195,25 @@ describe("DataTable filters on the engine", () => {
     "is_not_empty",
   ];
   const values: Record<string, string[]> = {
-    name: ["sample", "SAMPLE 1", " sample 2 ", "(a+b)", "[x]", "control", "é", "zzz"],
+    name: ["sample", "SAMPLE 1", " sample 2 ", "(a+b)", "[x]", "control", "zzz"],
     site: ["boston", "Bost", " BOSTON ", "new", "cambridge", "on"],
     score: ["42", "7.5", "-3", "0", "4", "100"],
     active: ["true", "false", "TRUE", "e"],
   };
+
+  // The engine answers a filter on ASCII text alone, so "Élan" is left out here.
+  // "filters text outside ASCII before the engine" below covers such a column.
+  const asciiSamples = samples.filter((sample) => sample.id !== "s7");
 
   for (const [columnId, columnValues] of Object.entries(values)) {
     for (const operator of operators) {
       it(`answers ${operator} on ${columnId} as the kit's filter rules do`, () => {
         for (const value of operator.startsWith("is_") ? [""] : columnValues) {
           const filters = [condition(columnId, operator, value)];
-          renderTable({ enableFiltering: true, filters });
+          renderTable({ data: asciiSamples, enableFiltering: true, filters });
           expect(onEngine()).toBe(true);
           expect(enginePredicates()).toHaveLength(1);
-          expect(shownIds(), `${operator} "${value}"`).toEqual(expectedIds(filters));
+          expect(shownIds(), `${operator} "${value}"`).toEqual(expectedIds(filters, asciiSamples));
         }
       });
     }
@@ -269,6 +273,56 @@ describe("DataTable filters on the engine", () => {
       ),
     );
     expect(readingTable!.getRowModel().rows.map((row) => row.original.id)).toEqual(["r1", "r3"]);
+  });
+
+  it("filters text outside ASCII before the engine, where lower-casing and a regex's case folding differ", () => {
+    interface City {
+      id: string;
+      city: string;
+    }
+    const cities: City[] = [
+      { id: "c1", city: "İstanbul" },
+      { id: "c2", city: "ς" },
+      { id: "c3", city: "Izmir" },
+    ];
+    const cityColumns: DataTableColumnDef<City>[] = [{ accessorKey: "city" }];
+    const renderCities = (filters: FilterCondition[]) =>
+      flushSync(() =>
+        root.render(
+          <DataTable
+            columns={cityColumns}
+            data={cities}
+            getRowId={(city) => city.id}
+            enableSorting
+            enableFiltering
+            filters={filters}
+          >
+            <Probe />
+          </DataTable>,
+        ),
+      );
+    const kitRows = (filter: FilterCondition) =>
+      cities.filter((city) => applyFilterCondition(city.city, filter.operator, filter.value)).map((city) => city.id);
+
+    const dotted = condition("city", "contains", "i");
+    renderCities([dotted]);
+    expect(onEngine()).toBe(true);
+    expect(enginePredicates()).toHaveLength(0);
+    expect(shownIds()).toEqual(kitRows(dotted));
+    expect(shownIds()).toContain("c1");
+
+    const sigma = condition("city", "equals", "σ");
+    renderCities([sigma]);
+    expect(enginePredicates()).toHaveLength(0);
+    expect(shownIds()).toEqual(kitRows(sigma));
+    expect(shownIds()).toEqual([]);
+  });
+
+  it("sends a value outside ASCII on an ASCII column before the engine too", () => {
+    const filters = [condition("site", "equals", "ς")];
+    renderTable({ enableFiltering: true, filters });
+    expect(enginePredicates()).toHaveLength(0);
+    expect(shownIds()).toEqual(expectedIds(filters));
   });
 
   it("filters on a key no column stores before the engine", () => {
@@ -331,6 +385,35 @@ describe("DataTable select-all on the engine", () => {
     expect(idsOf(table.getFilteredSelectedRowModel().rows)).toEqual(["s1"]);
     expect(idsOf(table.getGroupedSelectedRowModel().rows)).toEqual(["s1"]);
     expect(Object.keys(table.store.state.rowSelection)).toEqual(["s1", "s3"]);
+  });
+
+  it("answers an empty selection without building a row for every matching row", async () => {
+    let built = 0;
+    const counted: DataTableColumnDef<Sample>[] = [
+      {
+        id: "name",
+        accessorFn: (sample) => sample.name,
+        // A full row model calls this once per row it builds.
+        cell: ({ row }) => row.original.name,
+      },
+    ];
+    const getCountedRowId = (sample: Sample) => {
+      built += 1;
+      return sample.id;
+    };
+    renderTable({ columns: counted, getRowId: getCountedRowId, enablePagination: true, defaultPageSize: 2 });
+    expect(onEngine()).toBe(true);
+    const afterDraw = built;
+
+    const empty = table.getSelectedRowModel();
+    expect(empty.rows).toEqual([]);
+    expect(table.getFilteredSelectedRowModel()).toBe(empty);
+    expect(table.getGroupedSelectedRowModel().rows).toEqual([]);
+    expect(built).toBe(afterDraw);
+
+    // A row unticked again leaves a `false` entry behind, which is still nothing selected.
+    await act(() => table.setRowSelection({ s1: false }));
+    expect(table.getSelectedRowModel()).toBe(empty);
   });
 
   it("keeps each selected row model until the selection or the rows change", async () => {

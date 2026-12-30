@@ -68,23 +68,28 @@ export async function highlightDiff(diff: TextDiff, language: string): Promise<H
       import("@shikijs/transformers"),
     ]);
     const highlight = (side: DiffSide, lineClasses: string[], charsClass: string) =>
-      linesOf(
-        highlighter.codeToHast(side.lines.join("\n"), {
-          lang,
-          themes: { light: "github-light", dark: "github-dark" },
-          // Colours arrive as `--shiki-light` / `--shiki-dark` only; the viewer's CSS picks one.
-          defaultColor: false,
-          colorReplacements: SHIKI_COLOR_REPLACEMENTS,
-          transformers: [
-            transformerCompactLineOptions(side.changedLines.map((line) => ({ line: line + 1, classes: lineClasses }))),
-          ],
-          decorations: side.charRanges.map(({ line, start, end }) => ({
-            start: { line, character: start },
-            end: { line, character: end },
-            properties: { class: charsClass },
-          })),
-        }) as DiffLineNode,
-      );
+      // Shiki gives an empty text one line; a side with no lines has none to show.
+      side.lines.length === 0
+        ? []
+        : linesOf(
+            highlighter.codeToHast(side.lines.join("\n"), {
+              lang,
+              themes: { light: "github-light", dark: "github-dark" },
+              // Colours arrive as `--shiki-light` / `--shiki-dark` only; the viewer's CSS picks one.
+              defaultColor: false,
+              colorReplacements: SHIKI_COLOR_REPLACEMENTS,
+              transformers: [
+                transformerCompactLineOptions(
+                  side.changedLines.map((line) => ({ line: line + 1, classes: lineClasses })),
+                ),
+              ],
+              decorations: side.charRanges.map(({ line, start, end }) => ({
+                start: { line, character: start },
+                end: { line, character: end },
+                properties: { class: charsClass },
+              })),
+            }) as DiffLineNode,
+          );
     return {
       original: highlight(diff.original, REMOVED_LINE_CLASSES, REMOVED_CHARS_CLASS),
       modified: highlight(diff.modified, ADDED_LINE_CLASSES, ADDED_CHARS_CLASS),

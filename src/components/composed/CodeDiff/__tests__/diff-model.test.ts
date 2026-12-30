@@ -5,6 +5,7 @@ import {
   diffTexts,
   foldUnchangedRows,
   hunkHeaderAfter,
+  LINE_MAX_EDIT_LENGTH,
   revealFoldedRows,
   toDiffRows,
 } from "../diff-model";
@@ -46,6 +47,38 @@ describe("diffTexts", () => {
     const diff = diffTexts("  ],", '    { "id": "export", "format": "csv" }', false);
     expect(diff.original.charRanges).toEqual([]);
     expect(diff.modified.charRanges).toEqual([]);
+  });
+
+  it("gives an empty text no lines, so the other text is all added or all removed", () => {
+    const created = diffTexts("", "a\nb", false);
+    expect(created.original.lines).toEqual([]);
+    expect(created.original.changedLines).toEqual([]);
+    expect(created.hunks).toEqual([{ changed: true, original: [], modified: [0, 1] }]);
+
+    const deleted = diffTexts("a\nb", "", false);
+    expect(deleted.modified.lines).toEqual([]);
+    expect(deleted.hunks).toEqual([{ changed: true, original: [0, 1], modified: [] }]);
+
+    expect(diffTexts("", "", false).hunks).toEqual([]);
+    // A text that is one line break is still two empty lines.
+    expect(diffTexts("\n", "", false).original.lines).toEqual(["", ""]);
+  });
+
+  it("gives up on the characters of a line pair that differs in too many words", () => {
+    const line = (prefix: string, words: number) =>
+      Array.from({ length: words }, (_, i) => `"k${i}":"${prefix}${i}"`).join(",");
+    const words = LINE_MAX_EDIT_LENGTH;
+    const started = performance.now();
+    const diff = diffTexts(line("old", words * 40), line("new", words * 40), false);
+    // Unbounded, this pair takes seconds.
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(diff.original.changedLines).toEqual([0]);
+    expect(diff.original.charRanges).toEqual([]);
+    expect(diff.modified.charRanges).toEqual([]);
+
+    // A long line with a few edits still has its changed characters found.
+    const edited = line("old", words * 40).replace('"old7"', '"new7"');
+    expect(diffTexts(line("old", words * 40), edited, false).modified.charRanges).toHaveLength(1);
   });
 
   it("reports a change of indentation as a change", () => {

@@ -301,9 +301,28 @@ function LineCells({ line, side, numbers, wordWrap, slots, className }: LineCell
   );
 }
 
+/** What a diff was computed from. */
+interface DiffInputs {
+  original: string;
+  modified: string;
+  language: string;
+  ignoreTrimWhitespace: boolean;
+}
+
 interface DiffContent extends HighlightedDiff {
   diff: TextDiff;
+  /** The props this content shows, to tell when it no longer shows the current ones. */
+  inputs: DiffInputs;
 }
+
+const isContentOf = (content: DiffContent, inputs: DiffInputs) =>
+  content.inputs.original === inputs.original &&
+  content.inputs.modified === inputs.modified &&
+  content.inputs.language === inputs.language &&
+  content.inputs.ignoreTrimWhitespace === inputs.ignoreTrimWhitespace;
+
+/** Stands in for a line render prop while the diff on screen is out of date: its column stays, empty. */
+const renderNothing = () => null;
 
 /** The line at `index` of one side, or `undefined` where a row has no line on that side. */
 function drawnLine(content: DiffContent, side: DiffSideName, index: number | undefined): DrawnLine | undefined {
@@ -754,7 +773,7 @@ function CodeDiff({
     const load = async () => {
       const highlighted = await highlightDiff(diff, language);
       if (stale) return;
-      setContent({ diff, ...highlighted });
+      setContent({ diff, inputs: { original, modified, language, ignoreTrimWhitespace }, ...highlighted });
       setRevealedFolds(NO_REVEALS);
     };
     void load();
@@ -771,6 +790,18 @@ function CodeDiff({
 
   const rememberFoldFocus = useFoldFocus(rows);
 
+  // After the texts change, the previous diff stays on screen until the new one is highlighted,
+  // which keeps the viewer's height and scroll position. It is then somebody else's diff: the
+  // viewer is busy, dimmed, and does not hand its lines to the render props.
+  const isCurrent = content !== null && isContentOf(content, { original, modified, language, ignoreTrimWhitespace });
+  const slots: LineSlots = isCurrent
+    ? { renderLineActions, renderLineEndActions, lineActionsVisibility, renderLineAnnotation }
+    : {
+        renderLineActions: renderLineActions && renderNothing,
+        renderLineEndActions: renderLineEndActions && renderNothing,
+        lineActionsVisibility,
+      };
+
   const [scrollerRef, isScrollable] = useIsScrollable(content !== null);
   // `group`, not `region`: `region` is a landmark, and two viewers on a page would share its name.
   const scrollRegionProps = isScrollable ? { tabIndex: 0, role: "group", "aria-label": scrollRegionLabel } : undefined;
@@ -779,9 +810,9 @@ function CodeDiff({
     <div
       data-slot="code-diff"
       data-mode={mode}
-      data-state={content ? "ready" : "loading"}
+      data-state={isCurrent ? "ready" : "loading"}
       data-coarse={content?.diff.coarse ? "" : undefined}
-      aria-busy={!content}
+      aria-busy={!isCurrent}
       className={cn("flex flex-col overflow-hidden rounded-lg border bg-card text-sm", className)}
       style={{ maxHeight, ...style }}
       {...props}
@@ -792,6 +823,7 @@ function CodeDiff({
           data-slot="code-diff-scroller"
           className={cn(
             "relative min-h-0 flex-1 overflow-auto",
+            !isCurrent && "opacity-60",
             isScrollable && "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           )}
           {...scrollRegionProps}
@@ -809,7 +841,7 @@ function CodeDiff({
               rememberFoldFocus(button);
               setRevealedFolds((revealed) => ({ ...revealed, [key]: expandFold(revealed[key], direction) }));
             }}
-            slots={{ renderLineActions, renderLineEndActions, lineActionsVisibility, renderLineAnnotation }}
+            slots={slots}
           />
         </div>
       ) : (

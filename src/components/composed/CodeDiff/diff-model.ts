@@ -79,8 +79,22 @@ export const FOLD_MIN_LINES = 3;
  */
 export const DIFF_MAX_EDIT_LENGTH = 2000;
 
-/** Line endings are not part of a line: CRLF and LF texts split into the same lines. */
-const splitLines = (text: string) => text.split(/\r?\n/);
+/**
+ * Most words that may differ between a removed line and the added line it is
+ * paired with, removed and added counted together, before the search for the
+ * changed characters is given up. Without it a pair of long one-line texts,
+ * such as minified JSON, blocks the page: two 62,000-character lines with
+ * mostly different values took 3 s. A line that differs in this many words
+ * would be emphasised almost whole anyway.
+ */
+export const LINE_MAX_EDIT_LENGTH = 200;
+
+/**
+ * Line endings are not part of a line: CRLF and LF texts split into the same
+ * lines. An empty text has no lines, where `"".split` would give one empty
+ * line: diffed against a real text it would show as a line removed or added.
+ */
+const splitLines = (text: string) => (text === "" ? [] : text.split(/\r?\n/));
 
 /** Length of a string without its whitespace. */
 const inkLength = (text: string) => text.replace(/\s+/g, "").length;
@@ -92,6 +106,8 @@ const range = (start: number, count: number) => Array.from({ length: count }, (_
  * paired with. Returns nothing unless the two lines have at least half of the
  * longer one's text in common: below that the line was replaced, not edited,
  * and emphasising most of its characters would only repeat the line tint.
+ * Nothing either when the lines differ in more than {@link LINE_MAX_EDIT_LENGTH}
+ * words: the search is given up before it can block the page.
  */
 function diffLineChars(original: string, modified: string) {
   const removed: Array<[number, number]> = [];
@@ -99,7 +115,9 @@ function diffLineChars(original: string, modified: string) {
   let originalAt = 0;
   let modifiedAt = 0;
   let shared = 0;
-  for (const part of diffWordsWithSpace(original, modified)) {
+  const parts = diffWordsWithSpace(original, modified, { maxEditLength: LINE_MAX_EDIT_LENGTH });
+  if (!parts) return { removed: [], added: [] };
+  for (const part of parts) {
     const length = part.value.length;
     if (part.removed) {
       removed.push([originalAt, originalAt + length]);

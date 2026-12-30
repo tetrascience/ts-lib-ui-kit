@@ -329,6 +329,64 @@ describe("CodeDiff", () => {
     expect(annotation?.querySelector('[data-side="modified"]')?.textContent).toBe("note");
   });
 
+  it("draws no line for an empty text, and offers the render props none", async () => {
+    const seen: string[] = [];
+    await render(
+      <CodeDiff
+        original=""
+        modified={"a\nb"}
+        renderLineActions={(line) => {
+          seen.push(`${line.side} ${line.lineNumber} ${line.kind}`);
+          return null;
+        }}
+      />,
+    );
+    expect(lines("removed")).toHaveLength(0);
+    expect(lines("added").map((line) => line.textContent)).toEqual(["a", "b"]);
+    expect(lines("filler")).toHaveLength(2);
+    expect(all("marker").map((marker) => marker.textContent)).toEqual(["", "+", "", "+"]);
+    expect([...new Set(seen)]).toEqual(["modified 1 added", "modified 2 added"]);
+
+    await render(<CodeDiff original="" modified="" />);
+    expect(viewer()?.getAttribute("data-state")).toBe("ready");
+    expect(all("row")).toHaveLength(0);
+  });
+
+  it("marks the diff on screen as loading, and keeps the render props off it, once the texts have changed", async () => {
+    const actions = (line: CodeDiffLine) => <button type="button">act on {line.text}</button>;
+    const annotation = (line: CodeDiffLine) => (line.kind === "added" ? <p>note on {line.text}</p> : null);
+    const props = { renderLineActions: actions, renderLineAnnotation: annotation };
+    await render(<CodeDiff original="a" modified="b" {...props} />);
+    expect(viewer()?.getAttribute("data-state")).toBe("ready");
+    expect(all("annotation").map((row) => row.textContent)).toEqual(["note on b"]);
+
+    // The next record's highlighter is still loading.
+    let finish: (error: Error) => void = () => {};
+    vi.mocked(getCodeBlockHighlighter).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        finish = reject;
+      }),
+    );
+    await render(<CodeDiff original="c" modified="d" {...props} />);
+    expect(viewer()?.getAttribute("data-state")).toBe("loading");
+    expect(viewer()?.getAttribute("aria-busy")).toBe("true");
+    // The previous diff holds the viewer's place, without the new record's controls or notes on its lines.
+    expect(lines("added").map((line) => line.textContent)).toEqual(["b"]);
+    expect(all("annotation")).toHaveLength(0);
+    expect(container.querySelector("button")).toBeNull();
+    expect(all("line-actions")).toHaveLength(2);
+
+    await act(async () => {
+      finish(new Error("no highlighter"));
+      await Promise.resolve();
+    });
+    expect(viewer()?.getAttribute("data-state")).toBe("ready");
+    expect(viewer()?.getAttribute("aria-busy")).toBe("false");
+    expect(lines("added").map((line) => line.textContent)).toEqual(["d"]);
+    expect(all("annotation").map((row) => row.textContent)).toEqual(["note on d"]);
+    expect(container.querySelectorAll("button")).toHaveLength(2);
+  });
+
   it("ignores a result that arrives after the texts have changed", async () => {
     let failFirst: (error: Error) => void = () => {};
     vi.mocked(getCodeBlockHighlighter).mockReturnValueOnce(

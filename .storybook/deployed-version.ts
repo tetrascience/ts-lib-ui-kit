@@ -85,7 +85,7 @@ export async function resolveDeployedVersion(
     published(fetchImpl, distTagUrl(build.packageName, "latest")),
     published(fetchImpl, distTagUrl(build.packageName, "beta")),
   ]);
-  if (latest?.gitHead === build.gitSha) return { version: latest.version, source: "release" };
+  if (latest && latest.gitHead === build.gitSha) return { version: latest.version, source: "release" };
   if (!beta) return fallback;
   if (beta.gitHead === build.gitSha) return { version: beta.version, source: "beta" };
   const recent = build.buildTime !== undefined && now - build.buildTime < PUBLISH_WINDOW_MS;

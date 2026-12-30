@@ -70,27 +70,33 @@ describe("autoFillPositions", () => {
 });
 
 describe("autoFillRecords", () => {
+  interface Sample {
+    name: string;
+    idx?: number;
+    wellId?: string;
+  }
+
   it("maps each item to a record using the builder, respecting replicates", () => {
-    const items = ["alpha", "beta"];
-    const records = autoFillRecords(items, (item, idx, wellId) => ({ item, idx, wellId }), {
+    const items: Sample[] = [{ name: "alpha" }, { name: "beta" }];
+    const records = autoFillRecords(items, (item, idx, wellId) => ({ ...item, idx, wellId }), {
       dims: DIMS_SMALL,
       replicates: 2,
     });
 
-    expect(records.get("A01")).toEqual({ item: "alpha", idx: 0, wellId: "A01" });
-    expect(records.get("A02")).toEqual({ item: "alpha", idx: 0, wellId: "A02" });
-    expect(records.get("A03")).toEqual({ item: "beta", idx: 1, wellId: "A03" });
-    expect(records.get("A04")).toEqual({ item: "beta", idx: 1, wellId: "A04" });
+    expect(records.get("A01")).toEqual({ name: "alpha", idx: 0, wellId: "A01" });
+    expect(records.get("A02")).toEqual({ name: "alpha", idx: 0, wellId: "A02" });
+    expect(records.get("A03")).toEqual({ name: "beta", idx: 1, wellId: "A03" });
+    expect(records.get("A04")).toEqual({ name: "beta", idx: 1, wellId: "A04" });
     expect(records.size).toBe(4);
   });
 
   it("skips undefined items rather than placing empty records", () => {
-    const items: (string | undefined)[] = ["alpha"];
-    const records = autoFillRecords(items as string[], (item, idx, wellId) => ({ item, idx, wellId }), {
+    const items: (Sample | undefined)[] = [{ name: "alpha" }, undefined];
+    const records = autoFillRecords(items, (item, idx, wellId) => item && { ...item, idx, wellId }, {
       dims: DIMS_SMALL,
       replicates: 1,
     });
     expect(records.size).toBe(1);
-    expect(records.get("A01")?.item).toBe("alpha");
+    expect(records.get("A01")?.name).toBe("alpha");
   });
 });

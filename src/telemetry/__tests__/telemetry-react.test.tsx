@@ -17,6 +17,7 @@ import { __resetTelemetryWarningForTests } from "../use-tetra-events";
 import { ARTIFACT, RecordingProcessor, renderTree } from "./helpers";
 
 import type { Telemetry, TetraSpan } from "@tetrascience-npm/request/telemetry";
+import type { JSX } from "react";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -148,7 +149,7 @@ describe("enable / disable", () => {
   });
 
   test("reads the host-provided config flag when the prop is omitted", () => {
-    vi.stubGlobal("env");
+    vi.stubGlobal("env", undefined);
     (window as { env?: Record<string, unknown> }).env = { TELEMETRY_ENABLED: "false" };
 
     renderTree(
@@ -359,11 +360,11 @@ describe("resolveArtifact", () => {
     ["version missing", { namespace: "n", slug: "s" }],
     ["nothing at all", {}],
   ])("returns undefined when %s", (_label, partial) => {
-    expect(resolveArtifact(partial)).toBeUndefined();
+    expect(resolveArtifact(partial, undefined)).toBeUndefined();
   });
 
   test("returns undefined when both sides are undefined", () => {
-    expect(resolveArtifact()).toBeUndefined();
+    expect(resolveArtifact(undefined, undefined)).toBeUndefined();
   });
 
   test("falls back to the manifest entirely when no host props are given", () => {

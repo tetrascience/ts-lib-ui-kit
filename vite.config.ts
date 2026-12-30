@@ -129,8 +129,14 @@ export default defineConfig({
     copyInlinedLicenses(),
     // Must stay false at this entry count — see "Per-Component Entries" in
     // AGENTS.md for why.
+    // The plugin takes include/exclude from tsconfig.json, which type-checks stories and
+    // tests too (UXT-105). Those must not be emitted: some import from `.storybook/`, which
+    // moves the inferred root to the repo root and writes every declaration to `dist/src/`,
+    // away from the paths in package.json's `exports`. `yarn check:types-output` guards this.
     dts({
       rollupTypes: false,
+      entryRoot: "src",
+      exclude: ["node_modules", "dist", "**/*.stories.tsx", "**/*.test.tsx", "**/*.test.ts", "**/__tests__"],
     }),
   ],
   resolve: {

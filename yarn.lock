@@ -8113,7 +8113,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/table-core@npm:9.3.6":
+"@tanstack/table-core@npm:9.3.6, @tanstack/table-core@npm:^9.3.6":
   version: 9.3.6
   resolution: "@tanstack/table-core@npm:9.3.6"
   dependencies:
@@ -8250,6 +8250,7 @@ __metadata:
     "@tanstack/react-store": "npm:^0.11.4"
     "@tanstack/react-table": "npm:^9.3.6"
     "@tanstack/store": "npm:^0.11.3"
+    "@tanstack/table-core": "npm:^9.3.6"
     "@tetrascience-npm/request": "npm:0.4.0"
     "@tetrascience-npm/ts-connectors-sdk": "npm:^3.2.0"
     "@tetrascience-npm/ts-lib-tesseract-tables": "npm:0.1.1"

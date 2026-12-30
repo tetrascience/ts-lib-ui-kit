@@ -14,16 +14,20 @@
  *   rows on screen;
  * - the page reset TanStack's own sorted row model does on a new sort.
  *
- * The engine refuses a few column set-ups at build, where it would sort by
- * other rules than TanStack (a custom `sortFn`, for one). `engineSupports`
- * reports that, and the DataTable then keeps such a table on TanStack's own row
- * models.
+ * Only a large sortable table takes this path (`engineWants`): the engine
+ * orders text and empty values by its own rules, and a table TanStack sorts
+ * within a frame keeps the order it had in v1.2.x. The engine also refuses a
+ * few column set-ups at build, where it would sort by other rules than
+ * TanStack (a custom `sortFn`, for one). `engineSupports` reports that, and
+ * the DataTable keeps such a table on TanStack's own row models too.
  *
  * Nothing in this file is part of the kit's public types: a consumer's
  * `DataTableInstance` is typed by the features in `data-table.tsx`.
  */
 import {
   type PaginationState,
+  type RowSelectionState,
+  type SortingState,
   type Row,
   type RowData,
   type RowModel,
@@ -49,9 +53,9 @@ import {
   type Table_Source,
   createSourceRowModel,
   sourceFeature,
-  specFromTable,
   UnsupportedSpecError,
 } from "@tetrascience-npm/ts-lib-tesseract-tables/tanstack";
+import { useMemo } from "react";
 
 /** The shape of a DataTable filter row, as `data-table.tsx` declares it. */
 interface EngineFilterCondition {
@@ -67,6 +71,7 @@ type SourceApi = Table_Source<TableFeatures, RowData>;
 type EngineSource = ReturnType<SourceApi["getSource"]>;
 type EngineProjection = ReturnType<SourceApi["getProjection"]>;
 type EngineQuery = Parameters<EngineSource["project"]>[0];
+type EngineSort = EngineQuery["sort"];
 type AnyRow = Row<TableFeatures, RowData>;
 type AnyRowModel = RowModel<TableFeatures, RowData>;
 
@@ -83,6 +88,8 @@ declare module "@tanstack/react-table" {
 const ALL_ROWS: Readonly<RowWindow> = Object.freeze({ start: 0, size: Number.MAX_SAFE_INTEGER });
 
 const NO_PREDICATES: readonly EnginePredicate[] = Object.freeze([]);
+
+const NO_SELECTION: RowSelectionState = Object.freeze({});
 
 // ---------------------------------------------------------------------------
 // Filter conditions as engine predicates
@@ -185,6 +192,9 @@ interface EngineFilters<TCondition> {
   rest: TCondition[];
 }
 
+/** The filters of a table that is not on the engine. */
+const NO_ENGINE_FILTERS: EngineFilters<never> = Object.freeze({ predicates: NO_PREDICATES, rest: [] });
+
 /**
  * Splits the active filter rows into those the engine answers and the rest. A
  * row is the engine's when its column is stored under the row's own key and
@@ -218,6 +228,7 @@ interface EngineTable extends SourceApi {
   atoms: Partial<Record<string, { get: () => unknown }>>;
   getRowId: (original: RowData, index: number) => string;
   getCoreRowModel: () => AnyRowModel;
+  getAllLeafColumns: () => { id: string; getCanSort?: () => boolean }[];
   autoResetPageIndex: () => void;
   setPageIndex: (index: number) => void;
 }
@@ -265,11 +276,29 @@ const dataTableEngineFeature: TableFeature = {
       matching: string;
       projection: EngineProjection;
     } | null = null;
+    // The sort entries the engine answers: those on a column that exists and
+    // can sort, which on an engine table means one the source stores. TanStack's
+    // sorted row model drops the others the same way. `setSorting` takes any
+    // id, and the sort state outlives a column that new `columns` leave out;
+    // the adapter's own `specFromTable` throws for both.
+    let sortable: { columns: unknown; ids: Set<string> } | null = null;
+    const sortOf = (): EngineSort => {
+      const sorting = (t.atoms.sorting?.get() as SortingState | undefined) ?? [];
+      if (sorting.length === 0) return [];
+      if (sortable?.columns !== t.options.columns) {
+        const ids = new Set<string>();
+        for (const column of t.getAllLeafColumns()) if (column.getCanSort?.()) ids.add(column.id);
+        sortable = { columns: t.options.columns, ids };
+      }
+      const { ids } = sortable;
+      return sorting.filter(({ id }) => ids.has(id)).map(({ id, desc }) => ({ field: id, desc }));
+    };
     const project = () => {
       const source = t.getSource();
-      const { sort, predicates } = specFromTable(table);
+      // The DataTable registers neither of TanStack's filter features, so the
+      // kit's own filter rows are the only predicates.
       const filters = (t.atoms.enginePredicates?.get() as readonly EnginePredicate[] | undefined) ?? NO_PREDICATES;
-      const spec: EngineQuery = { sort, predicates: [...predicates, ...filters], groupBy: null, adjusted: true };
+      const spec: EngineQuery = { sort: sortOf(), predicates: [...filters], groupBy: null, adjusted: true };
       const key = JSON.stringify(spec);
       if (projected?.source !== source || projected.key !== key) {
         // A new sort, filter or data array goes back to the first page, as
@@ -322,6 +351,25 @@ const dataTableEngineFeature: TableFeature = {
       return stored.model;
     };
 
+    // The selected row models, over the rows the filters show: a ticked row a
+    // filter hides stays ticked in the selection state and out of these, as it
+    // was when the table received only the filtered rows. Each is kept until
+    // the selection or its source model changes, as TanStack memoizes its own,
+    // so `rows` is a stable dependency for an effect.
+    const selectedOf = (source: () => AnyRowModel) => {
+      let last: { selection: unknown; from: AnyRowModel; model: AnyRowModel } | null = null;
+      return (): AnyRowModel => {
+        const selection = (t.atoms.rowSelection?.get() as RowSelectionState | undefined) ?? NO_SELECTION;
+        const from = source();
+        if (last?.selection !== selection || last.from !== from) {
+          const none = Object.keys(selection).length === 0;
+          last = { selection, from, model: rowModelOf(none ? [] : from.rows.filter((row) => selection[row.id])) };
+        }
+        return last.model;
+      };
+    };
+    const selectedInDataOrder = selectedOf(inDataOrder);
+
     const pagination = () => t.atoms.pagination?.get() as PaginationState | undefined;
     const rowCount = () => t.options.rowCount ?? t.getMatchedRowCount();
     const pageCount = () => t.options.pageCount ?? Math.ceil(rowCount() / (pagination()?.pageSize ?? 10));
@@ -342,6 +390,9 @@ const dataTableEngineFeature: TableFeature = {
       table_getExpandedRowModel: { fn: inDisplayOrder },
       table_getPrePaginatedRowModel: { fn: inDisplayOrder },
       table_getPaginatedRowModel: { fn: windowRowModel },
+      table_getSelectedRowModel: { fn: selectedInDataOrder },
+      table_getFilteredSelectedRowModel: { fn: selectedInDataOrder },
+      table_getGroupedSelectedRowModel: { fn: selectedOf(inDisplayOrder) },
       // TanStack's page maths counts the pre-paginated rows. The engine knows
       // the count without building them.
       table_getRowCount: { fn: rowCount },
@@ -407,30 +458,81 @@ function refusedByDefinition(columns: readonly object[]): boolean {
   });
 }
 
-/** The last answer per table, for the data and columns it was given then. */
-const supported = new WeakMap<object, { data: unknown; columns: unknown; answer: boolean }>();
+/**
+ * Settings of the engine path. An object so that a test can lower `minRows`
+ * and run a small table on the engine.
+ */
+const engineConfig = {
+  /**
+   * A table takes the engine only above this many rows. Below it TanStack
+   * sorts within a frame, and the table keeps the sort order of v1.2.x, which
+   * the engine's rules change for text and empty values. Above it the engine
+   * is several times faster, and it skips the columnar copy of `data` that
+   * a small table would pay for at mount and never earn back.
+   */
+  minRows: 10_000,
+};
+
+/**
+ * Whether a table is one for the engine: more rows than `engineConfig.minRows`
+ * and no column definition the engine refuses. Reads no row, so it is cheap
+ * enough for every render.
+ */
+function engineWants(data: readonly RowData[], columns: readonly object[]): boolean {
+  return data.length > engineConfig.minRows && !refusedByDefinition(columns);
+}
+
+/** Field types the engine stores a column of numbers or booleans under. */
+const NUMERIC_TYPES = new Set<unknown>(["number", "integer", "boolean"]);
+
+/**
+ * Whether a sortable column of numbers or booleans is stored as text. The
+ * engine reads a column's type from all of its values, so one stray value
+ * (`"N/A"`, `Infinity`) among numbers makes the column text, and its numbers
+ * would then sort by digit runs: `0.9` before `0.15`, `-3` before `-10`.
+ */
+function storesNumbersAsText(table: object): boolean {
+  const t = table as EngineTable & { _source?: { raw?: ReadonlyMap<string, string> } };
+  const raw = t._source?.raw;
+  if (!raw) return false;
+  const types = new Map<string, unknown>();
+  for (const field of t.getEntity().fields as readonly { id: string; type?: unknown }[]) types.set(field.id, field.type);
+  return t.getAllLeafColumns().some((column) => {
+    const kind = raw.get(column.id);
+    if ((kind !== "number" && kind !== "boolean") || !column.getCanSort?.()) return false;
+    return !NUMERIC_TYPES.has(types.get(column.id));
+  });
+}
+
+/** The last answer per data array, for the columns it was given with then. */
+const supported = new WeakMap<object, { columns: unknown; answer: boolean }>();
 
 /**
  * Whether the engine answers this table as TanStack would: false when it
  * refuses the columns (a custom `sortFn`, a text sort function on text,
  * `invertSorting`, `sortUndefined: "first"`, or a sortable column of arrays or
- * objects). Builds the engine's source, which later reads reuse. The answer is
- * kept until the table's data or columns change, so a refused table does not
- * build a source on each render.
+ * objects), or when a sortable number column holds a value that is no finite
+ * number. Builds the engine's source, which later reads reuse.
+ *
+ * The answer is kept per `data` array, until the columns change. The table
+ * object is no key for it: `useTable` returns a new one whenever its options
+ * or state change, and a refused build keeps no source, so a refused table
+ * would copy its data into the engine again on every render.
  */
 function engineSupports(table: object): boolean {
   const { data, columns } = (table as EngineTable).options;
   if (refusedByDefinition(columns)) return false;
-  const last = supported.get(table);
-  if (last?.data === data && last.columns === columns) return last.answer;
+  const last = supported.get(data);
+  if (last?.columns === columns) return last.answer;
   let answer = true;
   try {
     (table as SourceApi).getSource();
+    answer = !storesNumbersAsText(table);
   } catch (error) {
     if (!(error instanceof UnsupportedSpecError)) throw error;
     answer = false;
   }
-  supported.set(table, { data, columns, answer });
+  supported.set(data, { columns, answer });
   return answer;
 }
 
@@ -447,14 +549,20 @@ function useEngineTable<TInstance>(
   state: object,
   engineState: { rowWindow: RowWindow; enginePredicates: readonly EnginePredicate[] },
 ): TInstance {
-  return useTable({
-    ...(options as Omit<EngineOptions, "features" | "state">),
-    features: engineFeatures,
-    // Manual mode: TanStack keeps the sort state and the engine answers it.
-    manualSorting: true,
-    state: { ...(state as EngineOptions["state"]), ...engineState },
-  }) as unknown as TInstance;
+  // Memoized, as the caller memoizes its three arguments: `useTable` returns a
+  // new `table` object whenever the options object changes.
+  const tableOptions = useMemo(
+    (): EngineOptions => ({
+      ...(options as Omit<EngineOptions, "features" | "state">),
+      features: engineFeatures,
+      // Manual mode: TanStack keeps the sort state and the engine answers it.
+      manualSorting: true,
+      state: { ...(state as EngineOptions["state"]), ...engineState },
+    }),
+    [options, state, engineState],
+  );
+  return useTable(tableOptions) as unknown as TInstance;
 }
 
-export { ALL_ROWS, engineSupports, splitFilters, useEngineTable };
+export { ALL_ROWS, NO_ENGINE_FILTERS, engineConfig, engineSupports, engineWants, splitFilters, useEngineTable };
 export type { EngineFilterCondition, EnginePredicate };

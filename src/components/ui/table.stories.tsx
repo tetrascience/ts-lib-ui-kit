@@ -208,6 +208,19 @@ export const Default: Story = {
       const rows = canvas.getAllByRole("row");
       expect(rows.length).toBeGreaterThan(1);
     });
+
+    await step("Body cells keep the header's alignment inside a centred container", async () => {
+      // A fresh Vite app centres text on `#root`, and a `<td>` inherits it.
+      const previous = canvasElement.style.textAlign;
+      canvasElement.style.textAlign = "center";
+      try {
+        const alignments = (role: string) => canvas.getAllByRole(role).map((cell) => getComputedStyle(cell).textAlign);
+        expect(alignments("columnheader")).toContain("left");
+        expect(alignments("cell").slice(0, alignments("columnheader").length)).toEqual(alignments("columnheader"));
+      } finally {
+        canvasElement.style.textAlign = previous;
+      }
+    });
   },
 };
 

@@ -56,7 +56,14 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
-import { ALL_ROWS, engineSupports, splitFilters, useEngineTable } from "./data-table-engine";
+import {
+  ALL_ROWS,
+  NO_ENGINE_FILTERS,
+  engineSupports,
+  engineWants,
+  splitFilters,
+  useEngineTable,
+} from "./data-table-engine";
 import { DataTablePagination } from "./data-table-pagination";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -77,6 +84,67 @@ declare module "@tanstack/react-table" {
 // ---------------------------------------------------------------------------
 // Table features
 // ---------------------------------------------------------------------------
+
+/** v8 sampled the rows from this index on to choose an automatic sort function. */
+const AUTO_SORT_SAMPLE_OFFSET = 10;
+const DIGIT_RUN = /\d+/;
+
+type AutoSortFnName = "datetime" | "alphanumeric" | "text" | "basic";
+
+interface LooseColumnDef {
+  sortFn?: unknown;
+  enableSorting?: boolean;
+  accessorKey?: string | number;
+  accessorFn?: (row: RowData, index: number) => unknown;
+  columns?: readonly LooseColumnDef[];
+}
+
+function readAccessor(column: LooseColumnDef): ((row: RowData, index: number) => unknown) | undefined {
+  if (column.accessorFn) return column.accessorFn;
+  const key = column.accessorKey;
+  if (key === undefined) return undefined;
+  if (typeof key !== "string" || !key.includes(".")) return (row) => (row as Record<string | number, unknown>)[key];
+  const path = key.split(".");
+  return (row) => path.reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], row);
+}
+
+/** The automatic sort function TanStack Table v8 chose for a column. */
+function v8AutoSortFn(accessor: (row: RowData, index: number) => unknown, rows: readonly RowData[]): AutoSortFnName {
+  let sawString = false;
+  for (let index = AUTO_SORT_SAMPLE_OFFSET; index < rows.length; index++) {
+    const value = accessor(rows[index]!, index);
+    if (Object.prototype.toString.call(value) === "[object Date]") return "datetime";
+    if (typeof value === "string") {
+      sawString = true;
+      if (DIGIT_RUN.test(value)) return "alphanumeric";
+    }
+  }
+  return sawString ? "text" : "basic";
+}
+
+/**
+ * Gives each column that leaves its sort function to TanStack the function v8
+ * would have chosen, so a table sorts in v1.3.0 as it did in v1.2.x.
+ *
+ * Both versions choose from sample rows, but not the same ones: v8 looked at
+ * the rows after the first ten, v9 looks at the first ten. A table of ten rows
+ * or fewer therefore always sorted with `basic` in v8, and a larger one can
+ * differ too, for example ten decimal strings followed by empty rows. Decimal
+ * strings sort numerically under `basic` and by digit group under
+ * `alphanumeric` ("0.9" before "0.15"), so the difference is visible.
+ *
+ * The name of a built-in function is set, not a function, so a column still
+ * counts as using a built-in sort.
+ */
+function withV8AutoSortFns<TColumn extends object>(columns: readonly TColumn[], rows: readonly RowData[]): TColumn[] {
+  return columns.map((column) => {
+    const def = column as LooseColumnDef;
+    if (def.columns) return { ...column, columns: withV8AutoSortFns(def.columns, rows) };
+    if (def.enableSorting === false || (def.sortFn !== undefined && def.sortFn !== "auto")) return column;
+    const accessor = readAccessor(def);
+    return accessor ? { ...column, sortFn: v8AutoSortFn(accessor, rows) } : column;
+  });
+}
 
 /**
  * The TanStack Table features the DataTable registers. TanStack Table v9 only
@@ -273,6 +341,10 @@ function DraggableHeader<TData extends RowData>({
 // Shared header / body renderers (extracted to reduce cognitive complexity)
 // ---------------------------------------------------------------------------
 
+const SORT_BUTTON_SELECTOR = "[data-slot='data-table-sort']";
+/** Controls a `header` template may render that have their own click action. */
+const HEADER_CONTROL_SELECTOR = "a, button, input, select, textarea";
+
 interface SortableHeaderContentProps {
   header: Header<DataTableFeatures, RowData, unknown>;
   enableSorting: boolean;
@@ -295,17 +367,7 @@ function SortableHeaderContent({
   const isNumeric = numericColumns.has(header.column.id);
 
   const label = (
-    <span
-      id={canSort ? labelId : undefined}
-      className={cn(
-        "min-w-0",
-        truncate && "truncate",
-        // Lifts a header template's own controls above the sort button's
-        // stretched hit area, so they stay clickable and do not sort.
-        canSort &&
-          "[&_:is(a,button,input,select,textarea,[tabindex])]:relative [&_:is(a,button,input,select,textarea,[tabindex])]:z-10",
-      )}
-    >
+    <span id={canSort ? labelId : undefined} className={cn("min-w-0", truncate && "truncate")}>
       {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
     </span>
   );
@@ -314,15 +376,36 @@ function SortableHeaderContent({
     return <div className={cn("flex items-center gap-1 min-w-0", isNumeric && "flex-row-reverse")}>{label}</div>;
   }
 
-  // A native button, so the header is in the tab order and Enter and Space sort
-  // the column. It holds only the icon and takes its name from the label beside
-  // it, because a `header` template may render its own controls and a button
-  // must not contain another interactive element. Its `::after` stretches over
-  // the whole header content, so a click on the label sorts as well. The sort
-  // state itself is announced by `aria-sort` on the `<th>`.
+  const toggleSorting = header.column.getToggleSortingHandler();
+
+  // The click handler is on the wrapper, so a click on the label sorts, and so
+  // does a click on a tooltip trigger wrapped around it. Two kinds of click are
+  // left alone: one on a control the `header` template rendered, which has its
+  // own action, and one that only reaches here through React from a portal the
+  // template opened (a menu or popover), which is not inside the header at all.
+  const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    const control = target.closest(HEADER_CONTROL_SELECTOR);
+    if (control && event.currentTarget.contains(control) && !control.matches(SORT_BUTTON_SELECTOR)) return;
+    toggleSorting?.(event);
+  };
+
+  // The button puts the header in the tab order, and Enter and Space on it
+  // sort: a native button turns both into a click, which bubbles to the wrapper.
+  // It holds only the icon and takes its name from the label beside it, because
+  // a `header` template may render its own controls and a button must not
+  // contain another interactive element. The sort state itself is announced by
+  // `aria-sort` on the `<th>`. `role="presentation"` marks the wrapper as a
+  // plain container that only catches the clicks of what is inside it.
   return (
     <div
-      className={cn("group/sort relative flex items-center gap-1 min-w-0 select-none", isNumeric && "flex-row-reverse")}
+      role="presentation"
+      className={cn(
+        "group/sort flex items-center gap-1 min-w-0 cursor-pointer select-none",
+        isNumeric && "flex-row-reverse",
+      )}
+      onClick={handleClick}
     >
       {label}
       <button
@@ -330,11 +413,9 @@ function SortableHeaderContent({
         data-slot="data-table-sort"
         aria-labelledby={labelId}
         className={cn(
-          "shrink-0 cursor-pointer rounded-sm after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          !sorted &&
-            "[&>svg]:opacity-0 group-hover/sort:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 [&>svg]:transition-opacity",
+          "shrink-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          !sorted && "opacity-0 group-hover/sort:opacity-100 focus-visible:opacity-100 transition-opacity",
         )}
-        onClick={header.column.getToggleSortingHandler()}
       >
         {sorted === "asc" ? (
           <ArrowUpIcon className="size-3.5 text-foreground" />
@@ -539,6 +620,16 @@ function deriveAccessorConfig(columns: readonly object[]): { columnId: string }[
   return columns
     .filter((col) => "accessorKey" in col)
     .map((col) => ({ columnId: String((col as { accessorKey: unknown }).accessorKey) }));
+}
+
+/**
+ * A copy of `value` that keeps its identity while the content stays the same,
+ * for plain JSON values such as filter rows. A memo keyed on it then holds
+ * when the value is rebuilt with nothing changed.
+ */
+function useSameContent<T>(value: T): T {
+  const content = JSON.stringify(value);
+  return React.useMemo(() => JSON.parse(content) as T, [content]);
 }
 
 /** Stands in for `data` on the table that is not drawing. */
@@ -955,6 +1046,9 @@ interface DataTableProps<TData extends RowData, TValue extends CellData = unknow
    * Returns a stable id for a row, such as its database key. Without it a row
    * is identified by its index, so row selection stays on a position rather
    * than a record when `data` is reordered, filtered or refetched.
+   *
+   * Pass a stable function (a module constant or `useCallback`). An inline
+   * function gives a new `useDataTable().table` object on every render.
    */
   getRowId?: (originalRow: TData, index: number) => string;
   /** @deprecated Use `<TableToolbar>` as a child instead */
@@ -1095,16 +1189,25 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
 
   const filtersData = enableFiltering && !manualFiltering;
 
+  // The engine takes a large sortable table (see `engineWants`). Every other
+  // table stays on TanStack's own row models, which sort as v1.2.x did.
+  const wantsEngine = enableSorting && engineWants(data, columns);
+
   // The engine answers the filter rows it reads as the kit does. Any other row
   // is applied to `data` first, so the engine holds only rows that pass it.
   const engineFilters = React.useMemo(
-    () => splitFilters(data, columns, filtersData ? filters : NO_ROWS),
-    [data, columns, filters, filtersData],
+    () => (wantsEngine ? splitFilters(data, columns, filtersData ? filters : NO_ROWS) : NO_ENGINE_FILTERS),
+    [wantsEngine, data, columns, filters, filtersData],
   );
-  const engineData = React.useMemo(
-    (): TData[] => (engineFilters.rest.length > 0 ? applyClientFilters(data, engineFilters.rest) : data),
-    [data, engineFilters],
-  );
+  // Compared by content: `engineFilters` is rebuilt for a new `columns` array,
+  // and a new `engineData` array for the same rows would send the table back
+  // to its first page.
+  const filtersBeforeEngine = useSameContent(engineFilters.rest);
+  const enginePredicates = useSameContent(engineFilters.predicates);
+  const engineData = React.useMemo((): TData[] => {
+    if (!wantsEngine) return NO_ROWS;
+    return filtersBeforeEngine.length > 0 ? applyClientFilters(data, filtersBeforeEngine) : data;
+  }, [wantsEngine, data, filtersBeforeEngine]);
 
   // The engine draws a page as a window of rows over its sorted, filtered order.
   const rowWindow = React.useMemo(
@@ -1112,53 +1215,91 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
       enablePagination ? { start: pagination.pageIndex * pagination.pageSize, size: pagination.pageSize } : ALL_ROWS,
     [enablePagination, pagination.pageIndex, pagination.pageSize],
   );
+  const engineState = React.useMemo(() => ({ rowWindow, enginePredicates }), [rowWindow, enginePredicates]);
 
-  const tableState = {
-    ...(enableSorting ? { sorting } : {}),
-    ...(enableColumnVisibility ? { columnVisibility } : {}),
-    ...(columnOrder.length > 0 ? { columnOrder } : {}),
-    ...(enablePagination ? { pagination } : {}),
-    // Kept here rather than in either table, so ticked rows outlive a switch
-    // between the two.
-    rowSelection,
-  };
-  const tableOptions = {
-    // v9 column definitions are invariant in their value type and the table
-    // options take the `unknown` form, so the caller's `TValue` is widened here.
-    columns: columns as readonly DataTableColumnDef<TData>[],
-    getRowId,
-    onSortingChange: enableSorting ? setSorting : undefined,
-    onPaginationChange: handlePaginationChange,
-    onColumnVisibilityChange: handleVisibilityChange,
-    onColumnOrderChange: handleColumnOrderChange,
-    onRowSelectionChange: setRowSelection,
-    // Without pagination the table must not slice rows into its default page
-    // of ten, and a new sort has no page to go back to.
-    manualPagination: !enablePagination,
-  };
+  // A key that is switched off is passed as `undefined`, not left out: v9 then
+  // resolves it to the table's initial state. A missing key would fall back to
+  // the table's own copy of the last controlled value, so an order reset to
+  // `[]`, or sorting switched off after a sort, would keep showing the old state.
+  const tableState = React.useMemo(
+    () => ({
+      sorting: enableSorting ? sorting : undefined,
+      columnVisibility: enableColumnVisibility ? columnVisibility : undefined,
+      columnOrder: columnOrder.length > 0 ? columnOrder : undefined,
+      ...(enablePagination ? { pagination } : {}),
+      // Kept here rather than in either table, so ticked rows outlive a switch
+      // between the two.
+      rowSelection,
+    }),
+    [
+      enableSorting,
+      sorting,
+      enableColumnVisibility,
+      columnVisibility,
+      columnOrder,
+      enablePagination,
+      pagination,
+      rowSelection,
+    ],
+  );
+
+  // What both tables share. Memoized because `useTable` returns a new `table`
+  // object whenever the options object changes. With stable options, `table`
+  // changes only with the data, the columns, `getRowId` or the table state.
+  const sharedOptions = React.useMemo(
+    () => ({
+      getRowId,
+      onSortingChange: enableSorting ? setSorting : undefined,
+      onPaginationChange: handlePaginationChange,
+      onColumnVisibilityChange: handleVisibilityChange,
+      onColumnOrderChange: handleColumnOrderChange,
+      onRowSelectionChange: setRowSelection,
+      // Without pagination the table must not slice rows into its default page
+      // of ten, and a new sort has no page to go back to.
+      manualPagination: !enablePagination,
+    }),
+    [getRowId, enableSorting, handlePaginationChange, handleVisibilityChange, handleColumnOrderChange, enablePagination],
+  );
+
+  // v9 column definitions are invariant in their value type and the table
+  // options take the `unknown` form, so the caller's `TValue` is widened here.
+  const widenedColumns = columns as readonly DataTableColumnDef<TData>[];
 
   // TanStack v9 in manual mode: the engine sorts and filters, and select-all
-  // reads the engine's matching rows.
-  const engineTable = useEngineTable<DataTableInstance<TData>>({ ...tableOptions, data: engineData }, tableState, {
-    rowWindow,
-    enginePredicates: engineFilters.predicates,
-  });
+  // reads the engine's matching rows. It takes the columns as the caller wrote
+  // them, because it sorts by its own rules and refuses a text sort function.
+  const engineOptions = React.useMemo(
+    () => ({ ...sharedOptions, data: engineData, columns: widenedColumns }),
+    [sharedOptions, engineData, widenedColumns],
+  );
+  const engineTable = useEngineTable<DataTableInstance<TData>>(engineOptions, tableState, engineState);
 
-  // The engine refuses a few column set-ups, such as a custom `sortFn`. Those
-  // tables stay on TanStack's own row models, as before the engine.
-  const onEngine = engineSupports(engineTable);
+  // The engine refuses a few column set-ups, such as a sortable column of
+  // arrays. Those tables stay on TanStack's own row models too.
+  const onEngine = wantsEngine && engineSupports(engineTable);
 
   const tanstackData = React.useMemo((): TData[] => {
     if (onEngine) return NO_ROWS;
     return filtersData ? applyClientFilters(data, filters) : data;
   }, [onEngine, data, filters, filtersData]);
 
-  const tanstackTable = useTable({
-    ...tableOptions,
-    features: dataTableFeatures,
-    data: tanstackData,
-    state: tableState,
-  });
+  // Skipped when sorting is off: the scan reads every row of every column.
+  const tanstackColumns = React.useMemo(
+    () => (enableSorting && !onEngine ? withV8AutoSortFns(widenedColumns, tanstackData) : widenedColumns),
+    [widenedColumns, tanstackData, enableSorting, onEngine],
+  );
+
+  const tanstackOptions = React.useMemo(
+    () => ({
+      ...sharedOptions,
+      features: dataTableFeatures,
+      data: tanstackData,
+      columns: tanstackColumns,
+      state: tableState,
+    }),
+    [sharedOptions, tanstackData, tanstackColumns, tableState],
+  );
+  const tanstackTable = useTable(tanstackOptions);
 
   // Both tables answer the APIs of `DataTableFeatures`; the engine's has its
   // source's as well, which the public type leaves out.
@@ -1185,8 +1326,8 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
 
   const hasExplicitSize = columns.some((c) => c.size != null);
 
-  // Not memoized: TanStack's table instance is a stable reference that mutates
-  // internally, so children reading table.state need fresh context on each render.
+  // Not memoized: `table` is a new object whenever the table state changes, and
+  // children reading `table.state` need that fresh object.
   const ctx = {
     table,
     columnLabels,

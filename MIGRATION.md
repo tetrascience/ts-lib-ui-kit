@@ -1,9 +1,10 @@
 # Migration Guides
 
-- **[v1.2.x → v1.3.0](#migrating-from-v12x-to-v130)** — next release. `DataTable` runs on TanStack
-  Table v9: column types and the `useDataTable().table` instance change. Its sort and filter run on
-  the tesseract-tables engine, which orders empty values and text by its own rules.
-- [v1.1.x → v1.2.0](#migrating-from-v11x-to-v120) — current release. Charts draw through
+- [v1.2.x → v1.3.0](#migrating-from-v12x-to-v130) — next release. `DataTable` runs on TanStack
+  Table v9: column types and the `useDataTable().table` instance change. A sortable table of more
+  than 10,000 rows sorts and filters on the tesseract-tables engine, which orders empty values and
+  text by its own rules. `TDPLink` is no longer underlined at rest.
+- **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
   ts-lib-viz: a new optional peer, and some chart props now have no effect.
 - [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
   peer dependencies, per-component imports.
@@ -16,8 +17,9 @@
 
 > **Jira:** [UXT-472](https://tetrascience.atlassian.net/browse/UXT-472) (DataTable on TanStack
 > Table v9, keyboard sort, `aria-sort`, `getRowId`) ·
-> [UXT-473](https://tetrascience.atlassian.net/browse/UXT-473) (sort, filter and select-all on the
-> tesseract-tables engine)
+> [UXT-473](https://tetrascience.atlassian.net/browse/UXT-473) (sort, filter and select-all of large
+> tables on the tesseract-tables engine) ·
+> [UXT-342](https://tetrascience.atlassian.net/browse/UXT-342) (link style)
 
 `DataTable` moves from TanStack Table v8 to v9. A table that passes plain column objects and data
 renders, sorts, pages, filters and groups as before. The changes below are **breaking** for an app
@@ -76,6 +78,24 @@ const columns: DataTableColumnDef<Row>[] = [{ accessorKey: "name", header: "Name
 | `table.getIsSomeRowsSelected()` for "partly" | `table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected()`. It is now true when all are selected |
 | `sortingFn`, `column.getSortingFn()`         | `sortFn`, `column.getSortFn()`                                                                         |
 
+### `table` is a new object when the table changes
+
+In v1.2.x `useDataTable().table` was one object for the life of the DataTable. In v9 it is a new
+object whenever the data, the columns, `getRowId` or the table state changes, so an effect that
+lists `table` as a dependency re-runs on each of those. Depend on the state you read instead:
+
+```tsx
+const { table } = useDataTable<Row>();
+const { rowSelection } = table.state;
+useEffect(() => {
+  onSelect(table.getSelectedRowModel().rows.map((row) => row.original));
+  // `table` is left out: it also changes on a sort or a page change.
+}, [rowSelection, onSelect]);
+```
+
+Pass `columns`, `data` and `getRowId` as stable references (module constants, `useMemo`,
+`useCallback`). An inline value gives a new `table` on every render.
+
 ### Only the registered TanStack features are available
 
 v8 bundled every feature. v9 exposes an API only when its feature is registered, and the DataTable
@@ -99,8 +119,10 @@ icon, named by the header label. Before, only a mouse could sort.
 - The `<th>` carries `aria-sort`: `ascending` or `descending` on the sorted column, `none` on the
   other sortable columns, and no attribute on a column that cannot sort.
 - The label is outside the button, so a `header` template that renders its own control stays valid
-  markup. A click on that control no longer sorts the column. In v1.2.x it bubbled to the sort
-  handler.
+  markup. A click on a link, button, input, select or textarea in the template no longer sorts the
+  column. In v1.2.x it bubbled to the sort handler.
+- A tooltip trigger around the label still works as before: hovering opens the tooltip, and
+  clicking the label sorts.
 - In tests, select the button by role (`getByRole("button", { name: "Name" })`) or by
   `[data-slot="data-table-sort"]`.
 
@@ -159,7 +181,10 @@ either one changes identity, so an array literal in the render body now costs a 
 position. With it, selection follows the record when `data` is re-sorted, filtered or refetched:
 
 ```tsx
-<DataTable columns={columns} data={data} getRowId={(row) => row.id} />
+// At module scope, so the function is the same on every render.
+const getRowId = (row: Row) => row.id;
+
+<DataTable columns={columns} data={data} getRowId={getRowId} />;
 ```
 
 ### Packaging
@@ -174,6 +199,19 @@ position. With it, selection follows the record when `data` is re-sorted, filter
 - An app that imports `@tanstack/react-table` itself resolves its own copy. Keep it on v9 if you
   pass its types to the kit. Under Jest that import needs your own transform for the package, as
   any ES-module-only dependency does.
+
+### `TDPLink` is no longer underlined at rest
+
+`TDPLink` now shows its underline on hover only, matching the `link` variants of `Button` and
+`Badge`.
+
+- **Add `className="underline"` to a `TDPLink` inside a block of body text.** Without the underline
+  the link differs from the surrounding text by colour alone, at about 2.1:1, below the 3:1 that
+  WCAG 1.4.1 requires. A link that stands on its own (a table cell, a toolbar, a card footer) needs
+  no change.
+- **An app's own global `a { color: … }` rule now applies to `TDPLink`.** The colour used to be an
+  inline style; it is now the layered `text-primary` utility class, which any unlayered rule
+  outranks. Pass a colour class through `className` to set it per link.
 
 ---
 

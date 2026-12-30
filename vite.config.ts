@@ -52,8 +52,10 @@ export const alias = {
 // `@tanstack/table-core` is inlined with it, being a transitive dependency and
 // so never external. Their own dependencies, `@tanstack/react-store` and
 // `@tanstack/store`, do ship CJS and stay external, which is why they are
-// direct `dependencies`. `@tanstack/react-table` stays a dependency too: the
-// kit's `.d.ts` files import its types.
+// direct `dependencies`. `@tanstack/react-table` and `@tanstack/table-core`
+// stay dependencies too, although their code is compiled in: the kit's `.d.ts`
+// files import types from both, and a strict install (Yarn PnP) only resolves
+// a package the kit declares.
 //
 // The DataTable's engine, `@tetrascience-npm/ts-lib-tesseract-tables`, is
 // inlined the same way and for the same reason (ESM only, reached through
@@ -65,7 +67,7 @@ export const alias = {
 // React 18 app's install. The kit imports only its `./tanstack` adapter, which
 // needs `@tanstack/table-core` alone, and none of its types reach the kit's
 // public `.d.ts` files.
-const inlinedNames = new Set(["@tanstack/react-table"]);
+const inlinedNames = new Set(["@tanstack/react-table", "@tanstack/table-core"]);
 const externalNames = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)].filter(
   (name) => !inlinedNames.has(name),
 );

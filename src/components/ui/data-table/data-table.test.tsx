@@ -1,4 +1,5 @@
 import * as React from "react";
+import * as ReactDOM from "react-dom";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -6,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DataTable, TableToolbar, useDataTable } from "./data-table";
 import { DataTablePagination } from "./data-table-pagination";
 
+import type { DataTableColumnDef } from "./data-table";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
-import type { ColumnDef } from "@tanstack/react-table";
 
 // ---------------------------------------------------------------------------
 // DnD context capture — used in drag handler tests
@@ -61,7 +62,7 @@ interface Person {
   score: number;
 }
 
-const personColumns: ColumnDef<Person, unknown>[] = [
+const personColumns: DataTableColumnDef<Person>[] = [
   { id: "name", accessorKey: "name", header: "Name" },
   { id: "score", accessorKey: "score", header: "Score" },
 ];
@@ -165,7 +166,7 @@ describe("DataTable empty state", () => {
 // ---------------------------------------------------------------------------
 
 describe("DataTable fixed layout", () => {
-  const sizedColumns: ColumnDef<Person, unknown>[] = [
+  const sizedColumns: DataTableColumnDef<Person>[] = [
     { id: "name", accessorKey: "name", header: "Name", size: 200 },
     { id: "score", accessorKey: "score", header: "Score" },
   ];
@@ -219,7 +220,7 @@ describe("DataTable truncate prop", () => {
   });
 
   it("meta.truncate=false on a column — that cell has no truncate class", () => {
-    const columns: ColumnDef<Person, unknown>[] = [
+    const columns: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name" },
       { id: "score", accessorKey: "score", header: "Score", meta: { truncate: false } },
     ];
@@ -231,7 +232,7 @@ describe("DataTable truncate prop", () => {
   });
 
   it("meta.truncate=true on a column — cell has truncate class when truncate=true", () => {
-    const columns: ColumnDef<Person, unknown>[] = [
+    const columns: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name", meta: { truncate: true } },
     ];
     render(<DataTable columns={columns} data={[{ id: 1, name: "Alice", score: 42 }]} truncate={true} />);
@@ -263,7 +264,7 @@ describe("DataTable truncate prop", () => {
   });
 
   it("meta.truncate=false on a column — that header span has no truncate class", () => {
-    const columns: ColumnDef<Person, unknown>[] = [
+    const columns: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name" },
       { id: "score", accessorKey: "score", header: "Score", meta: { truncate: false } },
     ];
@@ -308,35 +309,214 @@ describe("DataTable variant and className", () => {
 // DataTable — sorting
 // ---------------------------------------------------------------------------
 
+/** The sort button inside each column header, in column order (`null` for a header without one). */
+function sortButtons() {
+  return [...container.querySelectorAll("thead th")].map((th) =>
+    th.querySelector<HTMLButtonElement>("button[data-slot='data-table-sort']"),
+  );
+}
+
+function ariaSorts() {
+  return [...container.querySelectorAll("thead th")].map((th) => th.getAttribute("aria-sort"));
+}
+
+function firstColumnCells() {
+  return [...container.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td")?.textContent);
+}
+
 describe("DataTable sorting", () => {
-  it("enableSorting renders sort icon in headers", () => {
-    render(<DataTable columns={personColumns} data={personData} enableSorting />);
-    // Lucide icons render as svg
-    const svgs = container.querySelectorAll("thead svg");
-    expect(svgs.length).toBeGreaterThan(0);
-  });
+  const unsorted: Person[] = [
+    { id: 1, name: "Bob", score: 99 },
+    { id: 2, name: "Carol", score: 7 },
+    { id: 3, name: "Alice", score: 42 },
+  ];
 
-  it("clicking sort header changes sort order", () => {
+  it("renders a focusable native sort button in each sortable header, named by its label", () => {
     render(<DataTable columns={personColumns} data={personData} enableSorting />);
-    const headerDivs = container.querySelectorAll("thead th div[class]");
-    // Click first sortable header
-    const firstSortableDiv = [...headerDivs].find((d) => d.className.includes("cursor-pointer")) as
-      | HTMLElement
-      | undefined;
-    if (firstSortableDiv) {
-      flushSync(() => {
-        firstSortableDiv.click();
-      });
-      // After click, an arrow icon should appear
-      const svgs = container.querySelectorAll("thead svg");
-      expect(svgs.length).toBeGreaterThan(0);
+    const buttons = sortButtons();
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      expect(button).not.toBeNull();
+      expect(button!.type).toBe("button");
+      expect(button!.tabIndex).toBe(0);
+      expect(button!.querySelector("svg")).not.toBeNull();
     }
+    const labelId = buttons[0]!.getAttribute("aria-labelledby");
+    expect(labelId).toBeTruthy();
+    expect(document.getElementById(labelId!)?.textContent).toBe("Name");
   });
 
-  it("enableSorting=false does not render sort icons", () => {
+  it("keeps a header template's own controls outside the sort button", () => {
+    const onInfo = vi.fn();
+    const columns: DataTableColumnDef<Person>[] = [
+      {
+        id: "name",
+        accessorKey: "name",
+        header: () => (
+          <button type="button" data-testid="info" onClick={onInfo}>
+            Name
+          </button>
+        ),
+      },
+    ];
+    render(<DataTable columns={columns} data={unsorted} enableSorting />);
+    const sortButton = sortButtons()[0]!;
+    const info = container.querySelector("[data-testid='info']")!;
+    expect(sortButton.contains(info)).toBe(false);
+    expect(container.querySelector("button button")).toBeNull();
+    expect(document.getElementById(sortButton.getAttribute("aria-labelledby")!)?.textContent).toBe("Name");
+
+    flushSync(() => (info as HTMLElement).click());
+    expect(onInfo).toHaveBeenCalledTimes(1);
+    expect(ariaSorts()).toEqual(["none"]);
+  });
+
+  it("activating a sort button cycles ascending, descending, unsorted", () => {
+    render(<DataTable columns={personColumns} data={unsorted} enableSorting />);
+    expect(firstColumnCells()).toEqual(["Bob", "Carol", "Alice"]);
+
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["Alice", "Bob", "Carol"]);
+
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["Carol", "Bob", "Alice"]);
+
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["Bob", "Carol", "Alice"]);
+  });
+
+  it("sorts numbers numerically", () => {
+    render(<DataTable columns={personColumns} data={unsorted} enableSorting />);
+    flushSync(() => sortButtons()[1]!.click());
+    // Numeric columns sort descending first.
+    expect(firstColumnCells()).toEqual(["Bob", "Alice", "Carol"]);
+  });
+
+  it("reports the sort state with aria-sort on every sortable header", () => {
+    render(<DataTable columns={personColumns} data={unsorted} enableSorting />);
+    expect(ariaSorts()).toEqual(["none", "none"]);
+
+    flushSync(() => sortButtons()[0]!.click());
+    expect(ariaSorts()).toEqual(["ascending", "none"]);
+
+    flushSync(() => sortButtons()[0]!.click());
+    expect(ariaSorts()).toEqual(["descending", "none"]);
+
+    flushSync(() => sortButtons()[1]!.click());
+    expect(ariaSorts()).toEqual(["none", "descending"]);
+  });
+
+  it("reports aria-sort on reorderable headers too", () => {
+    render(<DataTable columns={personColumns} data={unsorted} enableSorting enableColumnReorder />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(ariaSorts()).toEqual(["ascending", "none"]);
+  });
+
+  it("a column that cannot sort has no button and no aria-sort", () => {
+    const columns: DataTableColumnDef<Person>[] = [
+      { id: "name", accessorKey: "name", header: "Name" },
+      { id: "score", accessorKey: "score", header: "Score", enableSorting: false },
+    ];
+    render(<DataTable columns={columns} data={unsorted} enableSorting />);
+    expect(sortButtons()[1]).toBeNull();
+    expect(ariaSorts()).toEqual(["none", null]);
+  });
+
+  it("enableSorting=false renders no sort buttons and no aria-sort", () => {
     render(<DataTable columns={personColumns} data={personData} enableSorting={false} />);
-    const sortableDivs = container.querySelectorAll("thead th div.cursor-pointer");
-    expect(sortableDivs.length).toBe(0);
+    expect(sortButtons()).toEqual([null, null]);
+    expect(ariaSorts()).toEqual([null, null]);
+    expect(container.querySelectorAll("thead svg").length).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — row identity (getRowId) and row selection
+// ---------------------------------------------------------------------------
+
+describe("DataTable getRowId", () => {
+  const selectableColumns: DataTableColumnDef<Person>[] = [
+    {
+      id: "select",
+      header: "Select",
+      cell: ({ row }) => (
+        <input
+          type="checkbox"
+          aria-label={`Select ${row.original.name}`}
+          checked={row.getIsSelected()}
+          onChange={row.getToggleSelectedHandler()}
+        />
+      ),
+    },
+    { id: "name", accessorKey: "name", header: "Name" },
+  ];
+
+  function selectedNames() {
+    return [...container.querySelectorAll("tbody tr[data-state='selected']")].map(
+      (tr) => tr.querySelectorAll("td")[1]?.textContent,
+    );
+  }
+
+  function selectRow(name: string) {
+    const checkbox = container.querySelector<HTMLInputElement>(`input[aria-label='Select ${name}']`);
+    flushSync(() => checkbox!.click());
+  }
+
+  it("keeps the selection on the same rows when the data order changes", () => {
+    const getRowId = (person: Person) => String(person.id);
+    render(<DataTable columns={selectableColumns} data={personData} getRowId={getRowId} />);
+    selectRow("Alice");
+    expect(selectedNames()).toEqual(["Alice"]);
+
+    render(<DataTable columns={selectableColumns} data={[...personData].reverse()} getRowId={getRowId} />);
+    expect(firstColumnCells()).toHaveLength(2);
+    expect(selectedNames()).toEqual(["Alice"]);
+  });
+
+  it("keeps the selection on the same rows when a row is inserted above them", () => {
+    const getRowId = (person: Person) => String(person.id);
+    render(<DataTable columns={selectableColumns} data={personData} getRowId={getRowId} />);
+    selectRow("Bob");
+
+    const withNewRow = [{ id: 3, name: "Carol", score: 7 }, ...personData];
+    render(<DataTable columns={selectableColumns} data={withNewRow} getRowId={getRowId} />);
+    expect(selectedNames()).toEqual(["Bob"]);
+  });
+
+  it("without getRowId the selection follows the row position", () => {
+    render(<DataTable columns={selectableColumns} data={personData} />);
+    selectRow("Alice");
+    render(<DataTable columns={selectableColumns} data={[...personData].reverse()} />);
+    expect(selectedNames()).toEqual(["Bob"]);
+  });
+
+  it("uses getRowId for row.id", () => {
+    const ids: string[] = [];
+    const columns: DataTableColumnDef<Person>[] = [
+      {
+        id: "name",
+        accessorKey: "name",
+        header: "Name",
+        cell: ({ row }) => {
+          ids.push(row.id);
+          return row.original.name;
+        },
+      },
+    ];
+    render(<DataTable columns={columns} data={personData} getRowId={(person) => `person-${person.id}`} />);
+    expect(new Set(ids)).toEqual(new Set(["person-1", "person-2"]));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — rows without pagination
+// ---------------------------------------------------------------------------
+
+describe("DataTable without pagination", () => {
+  it("renders every row, not the table's default page of ten", () => {
+    const many: Person[] = Array.from({ length: 25 }, (_, i) => ({ id: i, name: `Person ${i}`, score: i }));
+    render(<DataTable columns={personColumns} data={many} />);
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(25);
   });
 });
 
@@ -423,7 +603,7 @@ describe("DataTable enableColumnReorder", () => {
   });
 
   it("position first/last/middle assigned to headers", () => {
-    const cols: ColumnDef<Person, unknown>[] = [
+    const cols: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name" },
       { id: "score", accessorKey: "score", header: "Score" },
       { id: "id", accessorKey: "id", header: "ID" },
@@ -655,6 +835,304 @@ describe("DataTable controlled column order", () => {
 });
 
 // ---------------------------------------------------------------------------
+// DataTable — state that is switched off or reset after first render
+// ---------------------------------------------------------------------------
+
+describe("DataTable state reset", () => {
+  const headerTexts = () =>
+    [...container.querySelectorAll("th[data-slot='table-head']")].map((th) => th.textContent?.trim());
+
+  it("restores the definition order when columnOrder goes back to empty", () => {
+    render(<DataTable columns={personColumns} data={personData} columnOrder={["score", "name"]} />);
+    expect(headerTexts()).toEqual(["Score", "Name"]);
+
+    render(<DataTable columns={personColumns} data={personData} columnOrder={[]} />);
+    expect(headerTexts()).toEqual(["Name", "Score"]);
+  });
+
+  it("restores the data order when enableSorting is switched off after a sort", () => {
+    const data = [
+      { id: 1, name: "Bob", score: 2 },
+      { id: 2, name: "Carol", score: 3 },
+      { id: 3, name: "Alice", score: 1 },
+    ];
+    render(<DataTable columns={personColumns} data={data} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["Alice", "Bob", "Carol"]);
+
+    render(<DataTable columns={personColumns} data={data} />);
+    expect(firstColumnCells()).toEqual(["Bob", "Carol", "Alice"]);
+  });
+
+  it("shows hidden columns again when enableColumnVisibility is switched off", () => {
+    function HideScore() {
+      const { table } = useDataTable<Person>();
+      return (
+        <button type="button" data-testid="hide" onClick={() => table.getColumn("score")?.toggleVisibility(false)}>
+          hide
+        </button>
+      );
+    }
+    render(
+      <DataTable columns={personColumns} data={personData} enableColumnVisibility>
+        <HideScore />
+      </DataTable>,
+    );
+    flushSync(() => container.querySelector<HTMLElement>("[data-testid='hide']")!.click());
+    expect(headerTexts()).toEqual(["Name"]);
+
+    render(
+      <DataTable columns={personColumns} data={personData}>
+        <HideScore />
+      </DataTable>,
+    );
+    expect(headerTexts()).toEqual(["Name", "Score"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — table instance identity
+// ---------------------------------------------------------------------------
+
+describe("DataTable table reference", () => {
+  const captureTableInto = (seen: unknown[]) =>
+    function Capture() {
+      const { table } = useDataTable<Person>();
+      seen.push(table);
+      return null;
+    };
+
+  it("keeps the same table object across renders that change no data, columns or state", () => {
+    const seen: unknown[] = [];
+    const Capture = captureTableInto(seen);
+    const ui = (className: string) => (
+      <DataTable columns={personColumns} data={personData} enableSorting className={className}>
+        <Capture />
+      </DataTable>
+    );
+    render(ui("a"));
+    render(ui("b"));
+    render(ui("c"));
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(seen).size).toBe(1);
+  });
+
+  it("does not loop when a child effect depends on table and sets parent state", () => {
+    let effectRuns = 0;
+    function Report({ onCount }: { onCount: (rows: Person[]) => void }) {
+      const { table } = useDataTable<Person>();
+      React.useEffect(() => {
+        effectRuns += 1;
+        onCount(table.getRowModel().rows.map((r) => r.original));
+      }, [table, onCount]);
+      return null;
+    }
+    function Parent() {
+      const [rows, setRows] = React.useState<Person[]>([]);
+      return (
+        <DataTable columns={personColumns} data={personData} className={`n-${rows.length}`}>
+          <Report onCount={setRows} />
+        </DataTable>
+      );
+    }
+    render(<Parent />);
+    expect(effectRuns).toBeLessThanOrEqual(2);
+  });
+
+  it("gives a new table object when the sort state changes", () => {
+    const seen: unknown[] = [];
+    const Capture = captureTableInto(seen);
+    render(
+      <DataTable columns={personColumns} data={personData} enableSorting>
+        <Capture />
+      </DataTable>,
+    );
+    const before = seen.at(-1);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(seen.at(-1)).not.toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — default sort function
+// ---------------------------------------------------------------------------
+
+describe("DataTable default sort function", () => {
+  interface Assay {
+    id: number;
+    ic50: string;
+  }
+  const assayColumns: DataTableColumnDef<Assay>[] = [{ id: "ic50", accessorKey: "ic50", header: "IC50" }];
+  const values = ["0.9", "0.15", "0.25", "1.5"];
+
+  it("sorts decimal strings in a table of ten rows or fewer as v1.2.x did", () => {
+    render(<DataTable columns={assayColumns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["0.15", "0.25", "0.9", "1.5"]);
+  });
+
+  it("chooses the sort function from the rows after the first ten, as v1.2.x did", () => {
+    // v8 sampled row 11 onwards, saw only nulls here and used `basic`. v9
+    // samples the first ten rows and would pick `alphanumeric`.
+    const decimals = ["0.9", "0.15", "2.5", "0.25", "3.1", "1.5", "2.15", "0.8", "3.05", "0.35"];
+    const data = [...decimals, null, null].map((ic50, id) => ({ id, ic50: ic50 as string }));
+    render(<DataTable columns={assayColumns} data={data} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells().filter(Boolean)).toEqual([
+      "0.15",
+      "0.25",
+      "0.35",
+      "0.8",
+      "0.9",
+      "1.5",
+      "2.15",
+      "2.5",
+      "3.05",
+      "3.1",
+    ]);
+  });
+
+  it("uses alphanumeric when a row after the first ten holds digits in text, as v1.2.x did", () => {
+    const labels = Array.from({ length: 12 }, (_, i) => `Plate ${12 - i}`);
+    render(<DataTable columns={assayColumns} data={labels.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells().slice(0, 3)).toEqual(["Plate 1", "Plate 2", "Plate 3"]);
+  });
+
+  describe("with rows after the first ten", () => {
+    interface Sample {
+      id: number;
+      label: string;
+      nested: { code: string };
+      when: Date;
+    }
+    // Twelve rows in reverse order, so an ascending sort has to move them.
+    const samples: Sample[] = Array.from({ length: 12 }, (_, i) => ({
+      id: i,
+      label: `Plate ${12 - i}`,
+      nested: { code: `B${12 - i}` },
+      when: new Date(2026, 0, 12 - i),
+    }));
+    const sortFirstColumn = (columns: DataTableColumnDef<Sample>[]) => {
+      render(<DataTable columns={columns} data={samples} enableSorting />);
+      // A column group's own header has no sort button.
+      flushSync(() => sortButtons().find(Boolean)!.click());
+      return firstColumnCells().slice(0, 3);
+    };
+
+    it("reads an accessorFn column", () => {
+      expect(sortFirstColumn([{ id: "label", accessorFn: (row) => row.label, header: "Label" }])).toEqual([
+        "Plate 1",
+        "Plate 2",
+        "Plate 3",
+      ]);
+    });
+
+    it("reads a dotted accessorKey", () => {
+      expect(sortFirstColumn([{ accessorKey: "nested.code", header: "Code" }])).toEqual(["B1", "B2", "B3"]);
+    });
+
+    it("reads the columns of a column group", () => {
+      const grouped = [
+        { id: "group", header: "Group", columns: [{ id: "label", accessorKey: "label", header: "Label" }] },
+      ] as DataTableColumnDef<Sample>[];
+      expect(sortFirstColumn(grouped)).toEqual(["Plate 1", "Plate 2", "Plate 3"]);
+    });
+
+    it("sorts a Date column by time", () => {
+      const columns: DataTableColumnDef<Sample>[] = [
+        { id: "when", accessorKey: "when", header: "When", cell: ({ row }) => row.original.when.getDate() },
+      ];
+      // A column of dates sorts newest first on the first click, as in v1.2.x.
+      expect(sortFirstColumn(columns)).toEqual(["12", "11", "10"]);
+    });
+
+    it("leaves a column that cannot sort, or has no accessor, as it is", () => {
+      const columns: DataTableColumnDef<Sample>[] = [
+        { id: "label", accessorKey: "label", header: "Label", enableSorting: false },
+        { id: "actions", header: "Actions", cell: () => "edit" },
+      ];
+      render(<DataTable columns={columns} data={samples} enableSorting />);
+      expect(sortButtons()).toEqual([null, null]);
+      expect(firstColumnCells()[0]).toBe("Plate 12");
+    });
+  });
+
+  it("keeps a column's own sortFn in a small table", () => {
+    const columns: DataTableColumnDef<Assay>[] = [{ ...assayColumns[0]!, sortFn: "alphanumeric" }];
+    render(<DataTable columns={columns} data={values.map((ic50, id) => ({ id, ic50 }))} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(firstColumnCells()).toEqual(["0.9", "0.15", "0.25", "1.5"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DataTable — header templates inside a sortable header
+// ---------------------------------------------------------------------------
+
+describe("DataTable sortable header templates", () => {
+  const withHeader = (header: () => React.ReactNode): DataTableColumnDef<Person>[] => [
+    { id: "name", accessorKey: "name", header },
+  ];
+
+  it("sorts when a focusable tooltip trigger around the label is clicked", () => {
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <span tabIndex={0} data-testid="trigger">
+            Name
+          </span>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    flushSync(() => container.querySelector<HTMLElement>("[data-testid='trigger']")!.click());
+    expect(ariaSorts()).toEqual(["ascending"]);
+  });
+
+  it("puts no overlay over the label, so a hover reaches a tooltip trigger", () => {
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <span title="Half-maximal">Name</span>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    expect(sortButtons()[0]!.className).not.toContain("after:");
+    expect(sortButtons()[0]!.parentElement!.className).not.toContain("relative");
+  });
+
+  it("sorts once when the sort button is clicked", () => {
+    render(<DataTable columns={personColumns} data={personData} enableSorting />);
+    flushSync(() => sortButtons()[0]!.click());
+    expect(ariaSorts()).toEqual(["ascending", "none"]);
+  });
+
+  it("does not sort on a click that bubbles from a portal the header opened", () => {
+    function Popup() {
+      return ReactDOM.createPortal(<span data-testid="popup">menu item</span>, document.body);
+    }
+    render(
+      <DataTable
+        columns={withHeader(() => (
+          <>
+            Name
+            <Popup />
+          </>
+        ))}
+        data={personData}
+        enableSorting
+      />,
+    );
+    flushSync(() => document.querySelector<HTMLElement>("[data-testid='popup']")!.click());
+    expect(ariaSorts()).toEqual(["none"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // DataTable — column labels
 // ---------------------------------------------------------------------------
 
@@ -868,7 +1346,7 @@ describe("TableToolbar", () => {
 // ---------------------------------------------------------------------------
 
 describe("DataTable enableColumnReorder with sized columns", () => {
-  const sizedCols: ColumnDef<Person, unknown>[] = [
+  const sizedCols: DataTableColumnDef<Person>[] = [
     { id: "name", accessorKey: "name", header: "Name", size: 150 },
     { id: "score", accessorKey: "score", header: "Score", size: 100 },
   ];
@@ -879,7 +1357,7 @@ describe("DataTable enableColumnReorder with sized columns", () => {
   });
 
   it("DraggableHeader truncate prop with meta.truncate=false", () => {
-    const cols: ColumnDef<Person, unknown>[] = [
+    const cols: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name", size: 150 },
       { id: "score", accessorKey: "score", header: "Score", size: 100, meta: { truncate: false } },
     ];
@@ -927,38 +1405,6 @@ describe("DataTable handleColumnDragEnd logic", () => {
       />,
     );
     expect(container.querySelector("[data-slot='data-table']")).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// DataTable — sorting state (asc/desc/none paths via SortableHeaderContent)
-// ---------------------------------------------------------------------------
-
-describe("DataTable sorting icon states", () => {
-  it("clicking sortable header twice shows desc icon", () => {
-    render(<DataTable columns={personColumns} data={personData} enableSorting />);
-    const headerDivs = container.querySelectorAll("thead th div");
-    const sortableDiv = [...headerDivs].find((d) => d.className.includes("cursor-pointer")) as HTMLElement | undefined;
-    if (sortableDiv) {
-      // First click → asc
-      flushSync(() => sortableDiv.click());
-      // Second click → desc
-      flushSync(() => sortableDiv.click());
-      // Should still have svg icons
-      const svgs = container.querySelectorAll("thead svg");
-      expect(svgs.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("keydown on sortable header (Enter) does not throw", () => {
-    render(<DataTable columns={personColumns} data={personData} enableSorting />);
-    const headerDivs = container.querySelectorAll("thead th div");
-    const sortableDiv = [...headerDivs].find((d) => d.className.includes("cursor-pointer")) as HTMLElement | undefined;
-    if (sortableDiv) {
-      sortableDiv.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      sortableDiv.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-      expect(container.querySelector("thead")).toBeTruthy();
-    }
   });
 });
 
@@ -1121,7 +1567,7 @@ describe("DataTable drag handlers — direct invocation", () => {
 
   it("DragOverlay falls back to column.id when header is not a string (covers line 514 false branch)", () => {
     // Column with a function header — not a string, so draggingHeader.column.id is used
-    const colsWithFunctionHeader: ColumnDef<Person, unknown>[] = [
+    const colsWithFunctionHeader: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: () => React.createElement("span", null, "Name") },
       { id: "score", accessorKey: "score", header: "Score" },
     ];
@@ -1179,7 +1625,7 @@ describe("DataTable handleVisibilityChange updater function path", () => {
     // TanStack does this when columns are toggled. We simulate by rendering with
     // a custom child that uses useDataTable to access the table and toggles visibility.
     function ToggleConsumer() {
-      const { table } = useDataTable() as { table: ReturnType<typeof import("@tanstack/react-table").useReactTable> };
+      const { table } = useDataTable();
       return (
         <button
           data-testid="toggle-all"
@@ -1245,7 +1691,7 @@ describe("DataTable branch coverage — remaining branches", () => {
 
   // Line 430: column without accessorKey → key="" branch
   it("column without accessorKey does not appear in numericColumns (line 430 false branch)", () => {
-    const colsWithoutAccessorKey: ColumnDef<Person, unknown>[] = [
+    const colsWithoutAccessorKey: DataTableColumnDef<Person>[] = [
       // id-only column (no accessorKey) — hits the "" branch
       { id: "custom", header: "Custom", cell: () => "value" },
       { id: "score", accessorKey: "score", header: "Score" },
@@ -1260,7 +1706,7 @@ describe("DataTable branch coverage — remaining branches", () => {
   it("mixed sized/unsized columns in reorder mode — all cols rendered in colgroup (line 476)", () => {
     // When any column has an explicit size, colgroup renders for all columns.
     // TanStack defaults unsized columns to size=150, so all cols get a width style.
-    const mixedCols: ColumnDef<Person, unknown>[] = [
+    const mixedCols: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name", size: 200 },
       { id: "score", accessorKey: "score", header: "Score" },
     ];
@@ -1274,7 +1720,7 @@ describe("DataTable branch coverage — remaining branches", () => {
   });
 
   it("mixed sized/unsized columns in non-reorder mode — all cols rendered in colgroup (line 531)", () => {
-    const mixedCols: ColumnDef<Person, unknown>[] = [
+    const mixedCols: DataTableColumnDef<Person>[] = [
       { id: "name", accessorKey: "name", header: "Name", size: 200 },
       { id: "score", accessorKey: "score", header: "Score" },
     ];
@@ -1304,7 +1750,7 @@ describe("DataTable branch coverage — remaining branches", () => {
   it("handleVisibilityChange with plain object updater (line 352 false branch)", () => {
     const onColumnVisibilityChange = vi.fn();
     function PlainVisibilityConsumer() {
-      const { table } = useDataTable() as { table: ReturnType<typeof import("@tanstack/react-table").useReactTable> };
+      const { table } = useDataTable();
       return (
         <button
           data-testid="set-visibility"
@@ -1337,7 +1783,7 @@ describe("DataTable branch coverage — remaining branches", () => {
   it("handleColumnOrderChange with plain array updater (line 359 false branch)", () => {
     const onColumnOrderChange = vi.fn();
     function PlainOrderConsumer() {
-      const { table } = useDataTable() as { table: ReturnType<typeof import("@tanstack/react-table").useReactTable> };
+      const { table } = useDataTable();
       return (
         <button
           data-testid="set-order"

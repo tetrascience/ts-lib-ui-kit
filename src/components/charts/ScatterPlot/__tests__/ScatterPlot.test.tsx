@@ -95,7 +95,7 @@ describe("ScatterPlot rendering", () => {
     expect(lastViz().spec.height).toBeUndefined();
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper.style.width).toBe("100%");
-    expect(wrapper.style.height).toBe("");
+    expect(wrapper.firstElementChild?.className).not.toContain("absolute");
   });
 
   it("applies the x and y ranges as scale limits", async () => {

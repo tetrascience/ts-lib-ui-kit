@@ -137,7 +137,7 @@ function TableCell({
     <td
       data-slot="table-cell"
       className={cn(
-        "p-4 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "p-4 text-left align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         "in-data-[density=compact]:py-2 in-data-[density=relaxed]:py-5",
         variant === "numeric" && "text-right tabular-nums",
         // Action cells reveal on row hover/focus; on a coarse pointer (touch, no

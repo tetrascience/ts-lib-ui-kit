@@ -1,5 +1,5 @@
 import * as React from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import compoundsData from "../../../../.storybook/__fixtures__/compounds";
 import moleculesData from "../../../../.storybook/__fixtures__/molecules";
@@ -243,6 +243,24 @@ export const Sorting: Story = {
     await step("Tab moves focus to the next sortable header", async () => {
       await userEvent.tab();
       expect(sortButton(1)).toHaveFocus();
+    });
+
+    await step("A number column sorts by value, in both directions", async () => {
+      const runs = () =>
+        canvas
+          .getAllByRole("row")
+          .slice(1)
+          .map((row) => Number(within(row).getAllByRole("cell")[3].textContent));
+      const byValue = [...runs()].sort((a, b) => a - b);
+
+      await userEvent.click(sortButton(3));
+      expect(header(0)).toHaveAttribute("aria-sort", "none");
+      const first = header(3).getAttribute("aria-sort");
+      expect(runs()).toEqual(first === "ascending" ? byValue : [...byValue].reverse());
+
+      await userEvent.click(sortButton(3));
+      expect(header(3)).toHaveAttribute("aria-sort", first === "ascending" ? "descending" : "ascending");
+      expect(runs()).toEqual(first === "ascending" ? [...byValue].reverse() : byValue);
     });
   },
   parameters: {
@@ -653,9 +671,100 @@ export const Pagination: Story = {
       await selectOption(canvas.getByRole("combobox"), "10");
       expect(canvas.getByText(/1–10 of/)).toBeInTheDocument();
     });
+
+    await step("A sort covers every page and goes back to the first", async () => {
+      await userEvent.click(canvas.getByLabelText("Next page"));
+      expect(canvas.getByText(/11–20 of/)).toBeInTheDocument();
+
+      const weightHeader = canvas.getAllByRole("columnheader")[3];
+      await userEvent.click(within(weightHeader).getByRole("button"));
+      await waitFor(() => expect(canvas.getByText(/1–10 of/)).toBeInTheDocument());
+
+      // The page holds the ten extreme weights of the whole dataset, not a
+      // re-ordering of the rows that were on screen.
+      const ascending = weightHeader.getAttribute("aria-sort") === "ascending";
+      const weights = compoundsData.map((compound) => compound.mw).sort((a, b) => (ascending ? a - b : b - a));
+      const shown = canvas
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[3].textContent);
+      expect(shown).toEqual(weights.slice(0, 10).map((weight) => weight.toFixed(2)));
+    });
   },
   parameters: {
     zephyr: { testCaseId: "SW-T1441" },
+  },
+};
+
+// ---------------------------------------------------------------------------
+// LargeDataset — a sortable table of more than 10,000 rows runs on the engine
+// ---------------------------------------------------------------------------
+
+const READING_COUNT = 20_000;
+
+/** One reading has no value, to show where the engine sorts an empty cell. */
+const readingData: Row[] = Array.from({ length: READING_COUNT }, (_, index) => ({
+  id: `R-${String(index + 1).padStart(5, "0")}`,
+  instrument: `HPLC-${(index % 12) + 1}`,
+  value: index === 7 ? null : (index * 7919) % READING_COUNT,
+}));
+
+const readingColumns: DataTableColumnDef<Row>[] = [
+  { accessorKey: "id", header: "Reading" },
+  { accessorKey: "instrument", header: "Instrument" },
+  { accessorKey: "value", header: "Value" },
+];
+
+/**
+ * A sortable table of more than 10,000 rows sorts and filters on the
+ * tesseract-tables engine, and builds rows for the page on screen alone. The
+ * engine sorts an empty cell last in both directions.
+ */
+export const LargeDataset: Story = {
+  render: () => (
+    <DataTable columns={readingColumns} data={readingData} enableSorting enablePagination defaultPageSize={10}>
+      <DataTablePagination />
+    </DataTable>
+  ),
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const valueHeader = () => canvas.getAllByRole("columnheader")[2];
+    const values = () =>
+      canvas
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[2].textContent);
+    const present = readingData.flatMap((reading) => (typeof reading.value === "number" ? [reading.value] : []));
+    const firstTen = (ascending: boolean) =>
+      [...present]
+        .sort((a, b) => (ascending ? a - b : b - a))
+        .slice(0, 10)
+        .map(String);
+
+    await step("Draws the first page of every row", async () => {
+      expect(canvas.getByText(`1–10 of ${READING_COUNT}`)).toBeInTheDocument();
+      expect(canvas.getAllByRole("row")).toHaveLength(11);
+    });
+
+    await step("Sorts all the rows by value, with the empty reading on neither first page", async () => {
+      await userEvent.click(within(valueHeader()).getByRole("button"));
+      const ascending = valueHeader().getAttribute("aria-sort") === "ascending";
+      await waitFor(() => expect(values()).toEqual(firstTen(ascending)));
+
+      await userEvent.click(within(valueHeader()).getByRole("button"));
+      expect(valueHeader()).toHaveAttribute("aria-sort", ascending ? "descending" : "ascending");
+      await waitFor(() => expect(values()).toEqual(firstTen(!ascending)));
+    });
+
+    await step("A new sort from a later page goes back to the first", async () => {
+      await userEvent.click(canvas.getByLabelText("Next page"));
+      expect(canvas.getByText(`11–20 of ${READING_COUNT}`)).toBeInTheDocument();
+      await userEvent.click(within(canvas.getAllByRole("columnheader")[0]).getByRole("button"));
+      await waitFor(() => expect(canvas.getByText(`1–10 of ${READING_COUNT}`)).toBeInTheDocument());
+    });
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5991" },
   },
 };
 
@@ -1157,6 +1266,30 @@ export const AdvancedFiltering: Story = {
       const rows = canvas.getAllByRole("row");
       // All original data rows should be back (header + 5 workspace rows)
       expect(rows.length).toBeGreaterThan(3);
+    });
+
+    await step("A sort orders the rows the filter shows, and no other", async () => {
+      await userEvent.click(body.getByRole("button", { name: /add filter/i }));
+      await selectOption(body.getAllByRole("combobox")[0], /^status$/i);
+      await selectOption(body.getAllByRole("combobox")[1], /^equals$/i);
+      await userEvent.type(body.getByPlaceholderText(/value/i), "active");
+
+      const cells = (index: number) =>
+        canvas
+          .getAllByRole("row")
+          .slice(1)
+          .map((row) => within(row).getAllByRole("cell")[index].textContent);
+      // "Active" alone: equals ignores case and does not match "Inactive" or "Archived".
+      await waitFor(() => expect(cells(2)).toEqual(["Active", "Active", "Active"]));
+
+      const runsHeader = canvas.getAllByRole("columnheader")[3];
+      await userEvent.click(within(runsHeader).getByRole("button"));
+      const sorted = runsHeader.getAttribute("aria-sort") === "ascending" ? ["94", "142", "217"] : ["217", "142", "94"];
+      expect(cells(3)).toEqual(sorted);
+      expect(cells(2)).toEqual(["Active", "Active", "Active"]);
+
+      await userEvent.click(body.getByRole("button", { name: /clear all/i }));
+      await waitFor(() => expect(canvas.getAllByRole("row")).toHaveLength(6));
     });
   },
   parameters: {

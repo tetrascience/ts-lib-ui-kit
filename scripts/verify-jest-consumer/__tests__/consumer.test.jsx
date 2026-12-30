@@ -84,6 +84,13 @@ test("DataTable renders and sorts with no TanStack Table package installed", () 
   expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "react-table"))).toBe(false);
   expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "table-core"))).toBe(false);
   expect(fs.existsSync(path.join(pkgDir, "dist", "vendor", "@tanstack", "table-core", "LICENSE"))).toBe(true);
+  // The DataTable's sort and filter engine is ESM only as well and is compiled
+  // in the same way. Its package declares peers a consumer must not be made to
+  // install, so it is not a dependency of the kit at all.
+  const engine = ["@tetrascience-npm", "ts-lib-tesseract-tables"];
+  expect(fs.existsSync(path.join(process.cwd(), "node_modules", ...engine))).toBe(false);
+  expect(fs.existsSync(path.join(pkgDir, "dist", "vendor", ...engine, "LICENSE"))).toBe(true);
+  expect(Object.keys(require(path.join(pkgDir, "package.json")).dependencies)).not.toContain(engine.join("/"));
 
   const { DataTable } = require("@tetrascience-npm/tetrascience-react-ui/ui/data-table");
   const { container } = render(
@@ -102,4 +109,44 @@ test("DataTable renders and sorts with no TanStack Table package installed", () 
   expect(header.getAttribute("aria-sort")).toBe("ascending");
 
   expect(require("@tetrascience-npm/tetrascience-react-ui").DataTable).toBe(DataTable);
+});
+
+test("DataTable sorts a large table on its compiled-in engine", () => {
+  // A sortable table of more than 10,000 rows runs on the tesseract-tables
+  // engine, compiled into `dist/vendor/` with its package absent (asserted
+  // above). The engine marks each projection with `performance.measure`, which
+  // this jsdom lacks; the kit covers that, and this render would throw if not.
+  const { DataTable, DataTablePagination } = require("@tetrascience-npm/tetrascience-react-ui/ui/data-table");
+  const count = 10_001;
+  const data = Array.from({ length: count }, (_, index) => ({ id: `r${index}`, value: index === 3 ? null : index }));
+  const { container } = render(
+    React.createElement(
+      DataTable,
+      {
+        enableSorting: true,
+        enablePagination: true,
+        defaultPageSize: 5,
+        columns: [
+          { accessorKey: "id", header: "Id" },
+          { accessorKey: "value", header: "Value" },
+        ],
+        data,
+      },
+      React.createElement(DataTablePagination),
+    ),
+  );
+  const values = () =>
+    [...container.querySelectorAll("tbody tr")].map((tr) => tr.querySelectorAll("td")[1].textContent);
+  expect(values()).toEqual(["0", "1", "2", "", "4"]);
+  expect(container.textContent).toContain(`of ${count}`);
+
+  const header = container.querySelectorAll("thead th")[1];
+  const sort = () => act(() => header.querySelector("button").click());
+  const firstPage = { ascending: ["0", "1", "2", "4", "5"], descending: ["10000", "9999", "9998", "9997", "9996"] };
+  // The engine sorts the empty value last in both directions. TanStack's own
+  // row models would read it as 0 and draw it on the first ascending page.
+  sort();
+  expect(values()).toEqual(firstPage[header.getAttribute("aria-sort")]);
+  sort();
+  expect(values()).toEqual(firstPage[header.getAttribute("aria-sort")]);
 });

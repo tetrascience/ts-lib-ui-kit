@@ -3,8 +3,8 @@ name: Storybook Tests
 on:
   deployment_status:
   # A release tag (created by the Release workflow) runs the suite against that
-  # tag; "Report Test Results to Zephyr" then files the results in a new test
-  # cycle under that version's folder for QE. See CONTRIBUTING.md › Release Process.
+  # tag; "Report Test Results to Zephyr" then files the results in that release's
+  # test cycle, under its major's folder, for QE. See CONTRIBUTING.md › Release Process.
   push:
     tags:
       - "v*"

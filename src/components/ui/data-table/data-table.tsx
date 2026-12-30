@@ -1258,7 +1258,14 @@ function DataTable<TData extends RowData, TValue extends CellData = unknown>({
       // of ten, and a new sort has no page to go back to.
       manualPagination: !enablePagination,
     }),
-    [getRowId, enableSorting, handlePaginationChange, handleVisibilityChange, handleColumnOrderChange, enablePagination],
+    [
+      getRowId,
+      enableSorting,
+      handlePaginationChange,
+      handleVisibilityChange,
+      handleColumnOrderChange,
+      enablePagination,
+    ],
   );
 
   // v9 column definitions are invariant in their value type and the table

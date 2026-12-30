@@ -287,16 +287,41 @@ renders every `withRef` export with a ref and checks the Radix `asChild`
 triggers. CI's `react-18` job reruns the unit and Storybook suites on React
 18.3, where Storybook's console-error check catches any ref warning.
 
-## DataTable: TanStack in manual mode on the tesseract-tables engine (UXT-473)
+## DataTable: large tables run TanStack in manual mode on the tesseract-tables engine (UXT-473)
 
 `DataTable` builds two TanStack tables from the same options and state, and draws one. The engine
 table ([`data-table-engine.ts`](./src/components/ui/data-table/data-table-engine.ts)) registers the
 engine's `sourceFeature` and the kit's `dataTableEngineFeature` in place of TanStack's sorted and
-paginated row models. The other registers `dataTableFeatures` and is the table of v1.2. The engine
-refuses, by throwing at build, any column it would sort by other rules than TanStack: a custom
-`sortFn`, a text sort function on text, `invertSorting`, `sortUndefined: "first"`, a sortable column
-of arrays or objects. `engineSupports()` catches that and the DataTable draws the TanStack table
-instead, so a table that worked before still works. Do not replace the fallback with an error.
+paginated row models. The other registers `dataTableFeatures` and is the table of v1.2. The table
+that is not drawing gets an empty `data` array, so it costs nothing.
+
+- **Only a sortable table of more than `engineConfig.minRows` (10,000) rows takes the engine**
+  (`engineWants`). The engine sorts text and empty values by its own rules and refuses TanStack's
+  text sort functions, while the TanStack table gets the sort function v8 chose for each column
+  (`withV8AutoSortFns`), so the two paths cannot sort text alike. Below the threshold TanStack sorts
+  within a frame and the table keeps its v1.2.x order; above it the engine is several times faster.
+  A small table also skips the columnar copy of `data` it would pay for at mount. The engine table
+  takes the caller's columns, never the `withV8AutoSortFns` ones, which it would refuse. Tests lower
+  `engineConfig.minRows` to run a small sample on the engine.
+- **The engine refuses some tables, and the DataTable then draws the TanStack table.** It throws at
+  build for any column it would sort by other rules than TanStack: a custom `sortFn`, a text sort
+  function on text, `invertSorting`, `sortUndefined: "first"`, a sortable column of arrays or
+  objects. `engineSupports()` catches that, and also refuses a sortable number column the engine
+  stored as text because of one stray value (`"N/A"`, `Infinity`), whose numbers would sort by
+  their digits. Do not replace the fallback with an error. Its answer is cached per `data` array,
+  not per table: `useTable` returns a new table object whenever its options or state change, and a
+  refused build keeps no source.
+- **`dataTableEngineFeature` builds the query itself and does not call the adapter's
+  `specFromTable`**, which throws for a sort entry on a column the source does not store.
+  `table.setSorting()` accepts any id and the sort state outlives a removed column, so the feature
+  keeps only entries on a column that exists and can sort, as TanStack's sorted row model does.
+- **The selected row models are the kit's, not the adapter's.** They read the rows the filters
+  show and are cached on the selection state and their source model, as TanStack's are. The
+  adapter's `getSelectedRowModel()` walks all of `data`, hidden rows included, and builds a new
+  model on each call, which loops an effect that depends on `rows`.
+- **Everything passed to either `useTable` is memoized**, down to the filter rows applied before
+  the engine (`useSameContent`): a new options object gives a new `useDataTable().table`, and a new
+  `data` array for the engine sends the table back to its first page.
 
 - **A page is a row window.** The engine's core row model builds Row objects for
   `state.rowWindow` alone, which the DataTable derives from the pagination state.

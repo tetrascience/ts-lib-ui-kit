@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { applyFilterCondition, DataTable, useDataTable } from "./data-table";
-import { splitFilters } from "./data-table-engine";
+import { engineConfig, splitFilters } from "./data-table-engine";
 import { DataTablePagination } from "./data-table-pagination";
 
 import type {
@@ -22,13 +22,20 @@ import type {
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
+/** The row count a table has to pass to take the engine, as shipped. */
+const SHIPPED_MIN_ROWS = engineConfig.minRows;
+
 beforeEach(() => {
+  // The seven-row sample runs on the engine in these tests. "DataTable and the
+  // row threshold" below covers the shipped value.
+  engineConfig.minRows = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
 });
 
 afterEach(() => {
+  engineConfig.minRows = SHIPPED_MIN_ROWS;
   flushSync(() => root.unmount());
   container.remove();
 });
@@ -71,7 +78,7 @@ function renderTable(props: Partial<DataTableProps<Sample>> = {}) {
   const { children, ...rest } = props;
   flushSync(() =>
     root.render(
-      <DataTable columns={columns} data={samples} getRowId={getRowId} {...rest}>
+      <DataTable columns={columns} data={samples} getRowId={getRowId} enableSorting {...rest}>
         <Probe />
         {children}
       </DataTable>,
@@ -310,7 +317,41 @@ describe("DataTable select-all on the engine", () => {
 
     renderTable({ enableFiltering: true, filters });
     await act(() => table.toggleAllRowsSelected(false));
-    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s3", "s4", "s5"]);
+    expect(Object.keys(table.store.state.rowSelection)).toEqual(["s3", "s4", "s5"]);
+  });
+
+  it("leaves a ticked row the filter hides out of the selected row models", async () => {
+    renderTable({ enableFiltering: true, filters: [] });
+    await act(() => table.setRowSelection({ s1: true, s3: true }));
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s1", "s3"]);
+
+    // s3 has no site, so the filter hides it: a bulk action must not reach it.
+    renderTable({ enableFiltering: true, filters });
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s1"]);
+    expect(idsOf(table.getFilteredSelectedRowModel().rows)).toEqual(["s1"]);
+    expect(idsOf(table.getGroupedSelectedRowModel().rows)).toEqual(["s1"]);
+    expect(Object.keys(table.store.state.rowSelection)).toEqual(["s1", "s3"]);
+  });
+
+  it("keeps each selected row model until the selection or the rows change", async () => {
+    renderTable({ enableFiltering: true, filters });
+    await act(() => table.setRowSelection({ s1: true }));
+    const models = () => [
+      table.getSelectedRowModel(),
+      table.getFilteredSelectedRowModel(),
+      table.getGroupedSelectedRowModel(),
+    ];
+    const before = models();
+    // A render that changes nothing the models read, as a parent's own state does.
+    renderTable({ enableFiltering: true, filters, className: "other" });
+    models().forEach((model, index) => {
+      expect(model).toBe(before[index]);
+      expect(model.rows).toBe(before[index]!.rows);
+    });
+
+    await act(() => table.setRowSelection({ s1: true, s2: true }));
+    expect(table.getSelectedRowModel()).not.toBe(before[0]);
+    expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s1", "s2"]);
   });
 
   it("returns the selected rows in the sorted order through the grouped model", async () => {
@@ -427,6 +468,46 @@ describe("DataTable pagination on the engine", () => {
     await act(() => renderTable({ enablePagination: true, defaultPageSize: 3, columns: [...columns] }));
     expect(table.store.state.pagination.pageIndex).toBe(1);
   });
+
+  it("stays on the page for new column definitions under a filter applied before the engine", async () => {
+    // A column of dates is filtered before the engine, so the engine's data is a filtered copy.
+    interface Dated extends Sample {
+      taken: Date;
+    }
+    const dated: Dated[] = samples.map((sample, index) => ({ ...sample, taken: new Date(2026, index % 2, 1) }));
+    const datedColumns = (): DataTableColumnDef<Dated>[] => [{ accessorKey: "name" }, { accessorKey: "taken" }];
+    let page = { pageIndex: 0, pageSize: 2 };
+    const render = () =>
+      flushSync(() =>
+        root.render(
+          <DataTable
+            // New column definitions on every render, as an app that builds them in its render body passes.
+            columns={datedColumns()}
+            data={dated}
+            getRowId={getRowId}
+            enableSorting
+            enableFiltering
+            filters={[condition("taken", "contains", "jan")]}
+            enablePagination
+            pagination={page}
+            onPaginationChange={(next) => {
+              page = next;
+            }}
+          >
+            <Probe />
+          </DataTable>,
+        ),
+      );
+    render();
+    expect(onEngine()).toBe(true);
+    expect(enginePredicates()).toHaveLength(0);
+    await act(() => table.nextPage());
+    expect(page.pageIndex).toBe(1);
+    await act(render);
+    await act(render);
+    expect(page.pageIndex).toBe(1);
+    expect(shownIds()).toEqual(["s5", "s7"]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -530,5 +611,164 @@ describe("DataTable off the engine", () => {
     expect(onEngine()).toBe(false);
     expect(idsOf(table.getSelectedRowModel().rows)).toEqual(["s2", "s5"]);
     expect(container.querySelectorAll("tbody tr[data-state='selected']")).toHaveLength(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sort state the engine cannot answer
+// ---------------------------------------------------------------------------
+
+describe("DataTable sort entries on a column the engine does not store", () => {
+  const actions: DataTableColumnDef<Sample> = { id: "actions", header: "Actions", cell: () => "Open" };
+
+  it("ignores a sort set on a display column, as TanStack's sorted row model does", async () => {
+    renderTable({ columns: [...columns, actions] });
+    expect(onEngine()).toBe(true);
+    await act(() => table.setSorting([{ id: "actions", desc: false }]));
+    expect(shownIds()).toEqual(idsOf(samples));
+
+    await act(() =>
+      table.setSorting([
+        { id: "actions", desc: false },
+        { id: "score", desc: true },
+      ]),
+    );
+    expect(shownIds()[0]).toBe("s5");
+  });
+
+  it("ignores a sort on a column that cannot sort", async () => {
+    const tags: DataTableColumnDef<Sample> = {
+      id: "tags",
+      accessorFn: (sample) => [sample.name],
+      enableSorting: false,
+    };
+    renderTable({ columns: [tags, { accessorKey: "score" }] });
+    expect(onEngine()).toBe(true);
+    await act(() => table.setSorting([{ id: "tags", desc: true }]));
+    expect(shownIds()).toEqual(idsOf(samples));
+  });
+
+  it("keeps drawing when new columns leave the sorted column out", async () => {
+    renderTable();
+    await act(() => table.setSorting([{ id: "score", desc: true }]));
+    expect(shownIds()[0]).toBe("s5");
+
+    await act(() => renderTable({ columns: [{ accessorKey: "name", header: "Name" }] }));
+    expect(onEngine()).toBe(true);
+    expect(shownIds()).toEqual(idsOf(samples));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Which tables take the engine
+// ---------------------------------------------------------------------------
+
+describe("DataTable and the row threshold", () => {
+  const rowsOf = (count: number): Sample[] =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `r${index}`,
+      name: `Sample ${index}`,
+      site: null,
+      score: count - index,
+      active: index % 2 === 0,
+    }));
+
+  beforeEach(() => {
+    engineConfig.minRows = SHIPPED_MIN_ROWS;
+  });
+
+  it("keeps a table at the threshold on TanStack's row models, with the sort order of v1.2.x", async () => {
+    renderTable({ data: samples });
+    expect(onEngine()).toBe(false);
+    // TanStack's `basic` reads a null score as 0. The engine would sort it last.
+    await act(() => table.setSorting([{ id: "score", desc: false }]));
+    expect(shownIds().indexOf("s3")).toBeLessThan(shownIds().indexOf("s2"));
+
+    renderTable({ data: rowsOf(SHIPPED_MIN_ROWS), enablePagination: true });
+    expect(onEngine()).toBe(false);
+  });
+
+  it("puts a sortable table above the threshold on the engine", async () => {
+    renderTable({ data: rowsOf(SHIPPED_MIN_ROWS + 1), enablePagination: true });
+    expect(onEngine()).toBe(true);
+    await act(() => table.setSorting([{ id: "score", desc: false }]));
+    expect(shownIds()[0]).toBe(`r${SHIPPED_MIN_ROWS}`);
+    expect(table.getRowCount()).toBe(SHIPPED_MIN_ROWS + 1);
+  });
+
+  it("keeps a table that cannot sort off the engine, whatever its size", () => {
+    renderTable({ data: rowsOf(SHIPPED_MIN_ROWS + 1), enableSorting: false, enablePagination: true });
+    expect(onEngine()).toBe(false);
+    expect(table.getRowCount()).toBe(SHIPPED_MIN_ROWS + 1);
+  });
+});
+
+describe("DataTable number columns the engine would store as text", () => {
+  interface Reading {
+    id: string;
+    value: number | string;
+  }
+  const readingColumns: DataTableColumnDef<Reading>[] = [{ accessorKey: "value" }];
+  const renderReadings = (values: (number | string)[]) => {
+    const readings = values.map((value, index) => ({ id: `v${index}`, value }));
+    flushSync(() =>
+      root.render(
+        <DataTable columns={readingColumns} data={readings} getRowId={(reading) => reading.id} enableSorting>
+          <Probe />
+        </DataTable>,
+      ),
+    );
+  };
+  const shownValues = () => shownNames().map(Number);
+
+  it("keeps a number column with stray text on TanStack's row models", () => {
+    renderReadings([0.9, 0.15, 2.5, "N/A"]);
+    expect(onEngine()).toBe(false);
+  });
+
+  it("sorts a number column that holds Infinity as numbers", async () => {
+    renderReadings([-3, -10, 0.5, 4, Infinity]);
+    expect(onEngine()).toBe(false);
+    await act(() => table.setSorting([{ id: "value", desc: false }]));
+    expect(shownValues()).toEqual([-10, -3, 0.5, 4, Infinity]);
+  });
+
+  it("keeps a column of finite numbers on the engine", async () => {
+    renderReadings([0.9, 0.15, 2.5, -3]);
+    expect(onEngine()).toBe(true);
+    await act(() => table.setSorting([{ id: "value", desc: false }]));
+    expect(shownValues()).toEqual([-3, 0.15, 0.9, 2.5]);
+  });
+});
+
+describe("DataTable renders that change nothing", () => {
+  it("reads a table the engine refuses at build once, not on every render", () => {
+    let reads = 0;
+    const tags: DataTableColumnDef<Sample> = {
+      id: "tags",
+      accessorFn: (sample) => {
+        reads += 1;
+        return [sample.name];
+      },
+      cell: ({ row }) => row.original.name,
+    };
+    const refused = [tags];
+    renderTable({ columns: refused });
+    expect(onEngine()).toBe(false);
+    const afterMount = reads;
+    expect(afterMount).toBeGreaterThan(0);
+
+    renderTable({ columns: refused, className: "second" });
+    renderTable({ columns: refused, className: "third" });
+    expect(reads).toBe(afterMount);
+  });
+
+  it("keeps the same table object on the engine", () => {
+    renderTable({ enablePagination: true });
+    expect(onEngine()).toBe(true);
+    const first = table;
+    renderTable({ enablePagination: true, className: "second" });
+    renderTable({ enablePagination: true, className: "third" });
+    expect(table).toBe(first);
   });
 });

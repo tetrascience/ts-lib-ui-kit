@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Badge } from "./badge";
+import { Button } from "./button";
 import {
   Combobox,
   ComboboxChip,
@@ -19,6 +20,15 @@ import {
   ComboboxValue,
   useComboboxAnchor,
 } from "./combobox";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./dialog";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
@@ -1124,6 +1134,71 @@ export const MultiExtraSmall: Story = {
 
     await step("multi-select shows the default dropdown chevron (SW-2583)", async () => {
       expect(chips.querySelector('[data-slot="combobox-trigger"]')).not.toBeNull();
+    });
+  },
+};
+
+export const InDialog: Story = {
+  render: (args) => {
+    const [open, setOpen] = useState(true);
+    const [value, setValue] = useState<string | null>(null);
+
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button variant="outline">Open dialog</Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pick a framework</DialogTitle>
+            <DialogDescription>A combobox inside a modal dialog must still take the mouse.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <Combobox items={frameworks} value={value} onValueChange={setValue}>
+              <ComboboxInput {...args} className="w-[240px]" placeholder="Choose a framework" />
+              <ComboboxContent>
+                <ComboboxEmpty>No frameworks found.</ComboboxEmpty>
+                <ComboboxList>
+                  {(item) => (
+                    <ComboboxItem key={item} value={item}>
+                      {item}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    );
+  },
+  play: async ({ canvasElement, step }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await body.findByRole("dialog");
+    const input = within(dialog).getByRole("combobox");
+
+    await step("Combobox renders inside the modal dialog", async () => {
+      expect(input).toBeInTheDocument();
+    });
+
+    await step("Option list takes the mouse while the dialog is open (UXT-284)", async () => {
+      await userEvent.click(input);
+      const listbox = await body.findByRole("listbox");
+      const option = within(listbox).getByRole("option", { name: "Remix" });
+      // userEvent dispatches straight to the element, so hit-test the way a real mouse does.
+      await waitFor(() => {
+        const box = option.getBoundingClientRect();
+        const hit = canvasElement.ownerDocument.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        expect(hit?.closest('[role="option"]')).toBe(option);
+      });
+      await userEvent.click(option);
+      expect(input).toHaveValue("Remix");
+    });
+
+    await step("Selecting an option does not dismiss the dialog", async () => {
+      await waitFor(() => expect(body.queryByRole("listbox")).not.toBeInTheDocument());
+      // A closing dialog stays in the DOM while it animates out, so check its state.
+      expect(body.getByRole("dialog")).toHaveAttribute("data-state", "open");
     });
   },
 };

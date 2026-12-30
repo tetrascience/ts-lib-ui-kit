@@ -83,10 +83,6 @@ export type ViolationKind =
  * `ref`, which the "dom-props-without-ref" rule enforces.
  */
 export const REF_EXCEPTIONS: Readonly<Record<string, string>> = {
-  Conversation:
-    "Root is use-stick-to-bottom's StickToBottom, whose props omit ref. Use contextRef: its scrollRef and contentRef hold the DOM nodes.",
-  ConversationContent:
-    "Root is StickToBottom.Content, whose props omit ref. Use Conversation's contextRef (contentRef).",
   ResizablePanelGroup:
     "Root is react-resizable-panels' Group, which takes elementRef for the DOM node and groupRef for the imperative handle, not ref.",
   ResizablePanel:

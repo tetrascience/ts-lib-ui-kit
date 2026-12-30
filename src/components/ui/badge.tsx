@@ -18,7 +18,7 @@ const badgeVariants = cva(
         warning: "bg-warning text-warning-foreground [a]:hover:brightness-90",
         outline: "border-border text-foreground [a]:hover:bg-accent [a]:hover:text-accent-foreground",
         ghost: "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        link: "text-primary underline-offset-2 hover:underline",
       },
     },
     defaultVariants: {

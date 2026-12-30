@@ -21,19 +21,29 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  type CellData,
   type ColumnDef,
   type ColumnOrderState,
+  type ColumnVisibilityState,
   type Header,
   type PaginationState,
+  type ReactTable,
+  type Row,
   type RowData,
   type SortingState,
-  type Table as TanStackTable,
-  type VisibilityState,
+  type TableFeatures,
+  columnOrderingFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
-  useReactTable,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFns,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import {
   ArrowDownIcon,
@@ -57,10 +67,109 @@ import { cn } from "@/lib/utils";
 
 declare module "@tanstack/react-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData extends RowData, TValue> {
+  interface ColumnMeta<TFeatures extends TableFeatures, TData extends RowData, TValue extends CellData = CellData> {
     truncate?: boolean;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Table features
+// ---------------------------------------------------------------------------
+
+/** v8 sampled the rows from this index on to choose an automatic sort function. */
+const AUTO_SORT_SAMPLE_OFFSET = 10;
+const DIGIT_RUN = /\d+/;
+
+type AutoSortFnName = "datetime" | "alphanumeric" | "text" | "basic";
+
+interface LooseColumnDef {
+  sortFn?: unknown;
+  enableSorting?: boolean;
+  accessorKey?: string | number;
+  accessorFn?: (row: RowData, index: number) => unknown;
+  columns?: readonly LooseColumnDef[];
+}
+
+function readAccessor(column: LooseColumnDef): ((row: RowData, index: number) => unknown) | undefined {
+  if (column.accessorFn) return column.accessorFn;
+  const key = column.accessorKey;
+  if (key === undefined) return undefined;
+  if (typeof key !== "string" || !key.includes(".")) return (row) => (row as Record<string | number, unknown>)[key];
+  const path = key.split(".");
+  return (row) => path.reduce<unknown>((value, part) => (value as Record<string, unknown> | undefined)?.[part], row);
+}
+
+/** The automatic sort function TanStack Table v8 chose for a column. */
+function v8AutoSortFn(accessor: (row: RowData, index: number) => unknown, rows: readonly RowData[]): AutoSortFnName {
+  let sawString = false;
+  for (let index = AUTO_SORT_SAMPLE_OFFSET; index < rows.length; index++) {
+    const value = accessor(rows[index]!, index);
+    if (Object.prototype.toString.call(value) === "[object Date]") return "datetime";
+    if (typeof value === "string") {
+      sawString = true;
+      if (DIGIT_RUN.test(value)) return "alphanumeric";
+    }
+  }
+  return sawString ? "text" : "basic";
+}
+
+/**
+ * Gives each column that leaves its sort function to TanStack the function v8
+ * would have chosen, so a table sorts in v1.3.0 as it did in v1.2.x.
+ *
+ * Both versions choose from sample rows, but not the same ones: v8 looked at
+ * the rows after the first ten, v9 looks at the first ten. A table of ten rows
+ * or fewer therefore always sorted with `basic` in v8, and a larger one can
+ * differ too, for example ten decimal strings followed by empty rows. Decimal
+ * strings sort numerically under `basic` and by digit group under
+ * `alphanumeric` ("0.9" before "0.15"), so the difference is visible.
+ *
+ * The name of a built-in function is set, not a function, so a column still
+ * counts as using a built-in sort.
+ */
+function withV8AutoSortFns<TColumn extends object>(columns: readonly TColumn[], rows: readonly RowData[]): TColumn[] {
+  return columns.map((column) => {
+    const def = column as LooseColumnDef;
+    if (def.columns) return { ...column, columns: withV8AutoSortFns(def.columns, rows) };
+    if (def.enableSorting === false || (def.sortFn !== undefined && def.sortFn !== "auto")) return column;
+    const accessor = readAccessor(def);
+    return accessor ? { ...column, sortFn: v8AutoSortFn(accessor, rows) } : column;
+  });
+}
+
+/**
+ * The TanStack Table features the DataTable registers. TanStack Table v9 only
+ * exposes the APIs of registered features, so a column definition, cell or
+ * `useDataTable().table` can use exactly these: column order, size and
+ * visibility, and row pagination, selection and sorting. Every built-in sort
+ * function is registered, so `sortFn` accepts each of their names.
+ *
+ * Defined once at module scope: `useTable` needs a stable `features` object.
+ */
+const dataTableFeatures = tableFeatures({
+  columnOrderingFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortFns,
+});
+
+/** The feature set of the DataTable's TanStack table: the first type argument of every TanStack type it hands out. */
+type DataTableFeatures = typeof dataTableFeatures;
+
+/** A DataTable column definition: TanStack's `ColumnDef` bound to the features the DataTable registers. */
+type DataTableColumnDef<TData extends RowData, TValue extends CellData = unknown> = ColumnDef<
+  DataTableFeatures,
+  TData,
+  TValue
+>;
+
+/** The TanStack table instance behind a DataTable, as `useDataTable().table` returns it. */
+type DataTableInstance<TData extends RowData> = ReactTable<DataTableFeatures, TData>;
 
 // ---------------------------------------------------------------------------
 // Filter types
@@ -121,8 +230,8 @@ export function applyFilterCondition(cellValue: string, operator: FilterOperator
 // Context
 // ---------------------------------------------------------------------------
 
-interface TableContextValue<TData> {
-  table: TanStackTable<TData>;
+interface TableContextValue<TData extends RowData> {
+  table: DataTableInstance<TData>;
   columnLabels: Record<string, string>;
   setColumnLabel: (columnId: string, label: string) => void;
   filters: FilterCondition[];
@@ -135,9 +244,9 @@ interface TableContextValue<TData> {
   enableGrouping: boolean;
 }
 
-const TableContext = React.createContext<TableContextValue<unknown> | null>(null);
+const TableContext = React.createContext<TableContextValue<RowData> | null>(null);
 
-function useDataTable<TData = unknown>() {
+function useDataTable<TData extends RowData = RowData>() {
   const ctx = React.useContext(TableContext) as TableContextValue<TData> | null;
   if (!ctx) {
     throw new Error("useDataTable must be used within a <DataTable>");
@@ -149,18 +258,20 @@ function useDataTable<TData = unknown>() {
 // DraggableHeader
 // ---------------------------------------------------------------------------
 
-function DraggableHeader<TData>({
+function DraggableHeader<TData extends RowData>({
   header,
   children,
   position,
   numeric,
   truncate,
+  ariaSort,
 }: {
-  header: Header<TData, unknown>;
+  header: Header<DataTableFeatures, TData, unknown>;
   children: React.ReactNode;
   position?: "first" | "last" | "middle";
   numeric?: boolean;
   truncate?: boolean;
+  ariaSort?: React.AriaAttributes["aria-sort"];
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: header.column.id,
@@ -182,6 +293,7 @@ function DraggableHeader<TData>({
     <TableHead
       ref={setNodeRef}
       style={style}
+      aria-sort={ariaSort}
       variant={numeric ? "numeric" : undefined}
       truncate={truncate}
       className={cn(
@@ -215,8 +327,12 @@ function DraggableHeader<TData>({
 // Shared header / body renderers (extracted to reduce cognitive complexity)
 // ---------------------------------------------------------------------------
 
+const SORT_BUTTON_SELECTOR = "[data-slot='data-table-sort']";
+/** Controls a `header` template may render that have their own click action. */
+const HEADER_CONTROL_SELECTOR = "a, button, input, select, textarea";
+
 interface SortableHeaderContentProps {
-  header: Header<unknown, unknown>;
+  header: Header<DataTableFeatures, RowData, unknown>;
   enableSorting: boolean;
   numericColumns: Set<string>;
   columnLabels: Record<string, string>;
@@ -230,48 +346,95 @@ function SortableHeaderContent({
   columnLabels,
   truncate,
 }: SortableHeaderContentProps) {
+  const labelId = React.useId();
   if (header.isPlaceholder) return null;
   const canSort = enableSorting && header.column.getCanSort();
   const sorted = header.column.getIsSorted();
   const isNumeric = numericColumns.has(header.column.id);
 
+  const label = (
+    <span id={canSort ? labelId : undefined} className={cn("min-w-0", truncate && "truncate")}>
+      {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
+    </span>
+  );
+
+  if (!canSort) {
+    return <div className={cn("flex items-center gap-1 min-w-0", isNumeric && "flex-row-reverse")}>{label}</div>;
+  }
+
+  const toggleSorting = header.column.getToggleSortingHandler();
+
+  // The click handler is on the wrapper, so a click on the label sorts, and so
+  // does a click on a tooltip trigger wrapped around it. Two kinds of click are
+  // left alone: one on a control the `header` template rendered, which has its
+  // own action, and one that only reaches here through React from a portal the
+  // template opened (a menu or popover), which is not inside the header at all.
+  const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    const control = target.closest(HEADER_CONTROL_SELECTOR);
+    if (control && event.currentTarget.contains(control) && !control.matches(SORT_BUTTON_SELECTOR)) return;
+    toggleSorting?.(event);
+  };
+
+  // The button puts the header in the tab order, and Enter and Space on it
+  // sort: a native button turns both into a click, which bubbles to the wrapper.
+  // It holds only the icon and takes its name from the label beside it, because
+  // a `header` template may render its own controls and a button must not
+  // contain another interactive element. The sort state itself is announced by
+  // `aria-sort` on the `<th>`. `role="presentation"` marks the wrapper as a
+  // plain container that only catches the clicks of what is inside it.
   return (
     <div
+      role="presentation"
       className={cn(
-        "flex items-center gap-1 min-w-0",
-        canSort && "group/sort cursor-pointer select-none",
+        "group/sort flex items-center gap-1 min-w-0 cursor-pointer select-none",
         isNumeric && "flex-row-reverse",
       )}
-      onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
-      onKeyDown={(e) => {
-        if ((e.key === "Enter" || e.key === " ") && canSort) {
-          header.column.getToggleSortingHandler();
-        }
-      }}
+      onClick={handleClick}
     >
-      <span className={cn("min-w-0", truncate && "truncate")}>
-        {columnLabels[header.column.id] ?? flexRender(header.column.columnDef.header, header.getContext())}
-      </span>
-      {canSort && (
-        <span className={cn(!sorted && "opacity-0 group-hover/sort:opacity-100 transition-opacity")}>
-          {sorted === "asc" ? (
-            <ArrowUpIcon className="size-3.5 text-foreground" />
-          ) : sorted === "desc" ? (
-            <ArrowDownIcon className="size-3.5 text-foreground" />
-          ) : (
-            <ArrowUpDownIcon className="size-3.5 text-muted-foreground" />
-          )}
-        </span>
-      )}
+      {label}
+      <button
+        type="button"
+        data-slot="data-table-sort"
+        aria-labelledby={labelId}
+        className={cn(
+          "shrink-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          !sorted && "opacity-0 group-hover/sort:opacity-100 focus-visible:opacity-100 transition-opacity",
+        )}
+      >
+        {sorted === "asc" ? (
+          <ArrowUpIcon className="size-3.5 text-foreground" />
+        ) : sorted === "desc" ? (
+          <ArrowDownIcon className="size-3.5 text-foreground" />
+        ) : (
+          <ArrowUpDownIcon className="size-3.5 text-muted-foreground" />
+        )}
+      </button>
     </div>
   );
 }
 
-type RowOf<TData> = ReturnType<TanStackTable<TData>["getRowModel"]>["rows"][number];
+/**
+ * `aria-sort` for a column header: the direction on the sorted column, `none`
+ * on the other sortable ones, and no attribute on a column that cannot sort.
+ */
+function getAriaSort(
+  header: Header<DataTableFeatures, RowData, unknown>,
+  enableSorting: boolean,
+): React.AriaAttributes["aria-sort"] {
+  if (header.isPlaceholder || !enableSorting || !header.column.getCanSort()) return undefined;
+  const sorted = header.column.getIsSorted();
+  if (sorted === "asc") return "ascending";
+  if (sorted === "desc") return "descending";
+  return "none";
+}
+
+type RowOf<TData extends RowData> = Row<DataTableFeatures, TData>;
 
 const EMPTY_GROUP_KEY = "—";
 
-function bucketRowsByGroup<TData>(rows: RowOf<TData>[], grouping: string) {
+function bucketRowsByGroup<TData extends RowData>(rows: RowOf<TData>[], grouping: string) {
   const buckets = new Map<string, RowOf<TData>[]>();
   const rawByKey = new Map<string, unknown>();
   for (const row of rows) {
@@ -299,8 +462,8 @@ function bucketRowsByGroup<TData>(rows: RowOf<TData>[], grouping: string) {
   return { order: keys, buckets };
 }
 
-function resolveGroupLabel<TData>(
-  table: TanStackTable<TData>,
+function resolveGroupLabel<TData extends RowData>(
+  table: DataTableInstance<TData>,
   grouping: string,
   groupConfig: GroupColumnConfig[],
   columnLabels: Record<string, string>,
@@ -313,13 +476,13 @@ function resolveGroupLabel<TData>(
   );
 }
 
-interface DataRowProps<TData> {
+interface DataRowProps<TData extends RowData> {
   row: RowOf<TData>;
   numericColumns: Set<string>;
   truncate?: boolean;
 }
 
-function DataRow<TData>({ row, numericColumns, truncate }: DataRowProps<TData>) {
+function DataRow<TData extends RowData>({ row, numericColumns, truncate }: DataRowProps<TData>) {
   return (
     <TableRow data-state={row.getIsSelected() ? "selected" : undefined}>
       {row.getVisibleCells().map((cell) => (
@@ -367,8 +530,8 @@ function GroupHeaderRow({ groupKey, groupLabel, isExpanded, colSpan, onToggle }:
   );
 }
 
-interface GroupedRowsProps<TData> {
-  table: TanStackTable<TData>;
+interface GroupedRowsProps<TData extends RowData> {
+  table: DataTableInstance<TData>;
   numericColumns: Set<string>;
   truncate?: boolean;
   grouping: string;
@@ -378,7 +541,7 @@ interface GroupedRowsProps<TData> {
   onToggleGroup: (key: string) => void;
 }
 
-function GroupedRows<TData>({
+function GroupedRows<TData extends RowData>({
   table,
   numericColumns,
   truncate,
@@ -428,7 +591,7 @@ function GroupedRows<TData>({
   );
 }
 
-function deriveNumericColumns<TData>(data: TData[], columns: ColumnDef<TData, unknown>[]): Set<string> {
+function deriveNumericColumns(data: readonly RowData[], columns: readonly object[]): Set<string> {
   if (data.length === 0) return new Set<string>();
   const first = data[0] as Record<string, unknown>;
   const ids = new Set<string>();
@@ -439,13 +602,13 @@ function deriveNumericColumns<TData>(data: TData[], columns: ColumnDef<TData, un
   return ids;
 }
 
-function deriveAccessorConfig<TData>(columns: ColumnDef<TData, unknown>[]): { columnId: string }[] {
+function deriveAccessorConfig(columns: readonly object[]): { columnId: string }[] {
   return columns
     .filter((col) => "accessorKey" in col)
     .map((col) => ({ columnId: String((col as { accessorKey: unknown }).accessorKey) }));
 }
 
-function applyClientFilters<TData>(data: TData[], filters: FilterCondition[]): TData[] {
+function applyClientFilters<TData extends RowData>(data: TData[], filters: FilterCondition[]): TData[] {
   const active = filters.filter(
     (f) =>
       f.columnId && f.operator && (f.value.trim() !== "" || f.operator === "is_empty" || f.operator === "is_not_empty"),
@@ -459,7 +622,7 @@ function applyClientFilters<TData>(data: TData[], filters: FilterCondition[]): T
   );
 }
 
-function useColumnReorder<TData>(table: TanStackTable<TData>, columnOrder: ColumnOrderState) {
+function useColumnReorder<TData extends RowData>(table: DataTableInstance<TData>, columnOrder: ColumnOrderState) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -520,9 +683,9 @@ function useGroupingState(
   return { grouping, collapsedGroups, handleGroupingChange, toggleGroup };
 }
 
-interface TableSurfaceProps<TData> {
-  table: TanStackTable<TData>;
-  columns: ColumnDef<TData, unknown>[];
+interface TableSurfaceProps<TData extends RowData> {
+  table: DataTableInstance<TData>;
+  columns: readonly object[];
   variant: React.ComponentProps<typeof Table>["variant"];
   containerClassName?: React.ComponentProps<typeof Table>["containerClassName"];
   density: "compact" | "default" | "relaxed";
@@ -538,19 +701,19 @@ interface TableSurfaceProps<TData> {
   columnLabels: Record<string, string>;
   truncate: boolean;
   reorderSensors: ReturnType<typeof useSensors>;
-  draggingHeader: ReturnType<TanStackTable<TData>["getFlatHeaders"]>[number] | null | undefined;
+  draggingHeader: ReturnType<DataTableInstance<TData>["getFlatHeaders"]>[number] | null | undefined;
   onDragStart: (event: DragStartEvent) => void;
   onDragEnd: (event: DragEndEvent) => void;
 }
 
-function HeaderCells<TData>({
+function HeaderCells<TData extends RowData>({
   table,
   enableSorting,
   numericColumns,
   columnLabels,
   truncate,
 }: {
-  table: TanStackTable<TData>;
+  table: DataTableInstance<TData>;
   enableSorting: boolean;
   numericColumns: Set<string>;
   columnLabels: Record<string, string>;
@@ -563,11 +726,12 @@ function HeaderCells<TData>({
           {headerGroup.headers.map((header) => (
             <TableHead
               key={header.id}
+              aria-sort={getAriaSort(header as Header<DataTableFeatures, RowData, unknown>, enableSorting)}
               variant={numericColumns.has(header.column.id) ? "numeric" : undefined}
               truncate={truncate && (header.column.columnDef.meta?.truncate ?? true)}
             >
               <SortableHeaderContent
-                header={header as Header<unknown, unknown>}
+                header={header as Header<DataTableFeatures, RowData, unknown>}
                 enableSorting={enableSorting}
                 numericColumns={numericColumns}
                 columnLabels={columnLabels}
@@ -581,14 +745,14 @@ function HeaderCells<TData>({
   );
 }
 
-function DraggableHeaderCells<TData>({
+function DraggableHeaderCells<TData extends RowData>({
   table,
   enableSorting,
   numericColumns,
   columnLabels,
   truncate,
 }: {
-  table: TanStackTable<TData>;
+  table: DataTableInstance<TData>;
   enableSorting: boolean;
   numericColumns: Set<string>;
   columnLabels: Record<string, string>;
@@ -606,11 +770,12 @@ function DraggableHeaderCells<TData>({
                 key={header.id}
                 header={header}
                 position={position}
+                ariaSort={getAriaSort(header as Header<DataTableFeatures, RowData, unknown>, enableSorting)}
                 numeric={numericColumns.has(header.column.id)}
                 truncate={truncate && (header.column.columnDef.meta?.truncate ?? true)}
               >
                 <SortableHeaderContent
-                  header={header as Header<unknown, unknown>}
+                  header={header as Header<DataTableFeatures, RowData, unknown>}
                   enableSorting={enableSorting}
                   numericColumns={numericColumns}
                   columnLabels={columnLabels}
@@ -625,7 +790,13 @@ function DraggableHeaderCells<TData>({
   );
 }
 
-function ColGroup<TData>({ table, useFlexSize }: { table: TanStackTable<TData>; useFlexSize: boolean }) {
+function ColGroup<TData extends RowData>({
+  table,
+  useFlexSize,
+}: {
+  table: DataTableInstance<TData>;
+  useFlexSize: boolean;
+}) {
   return (
     <colgroup>
       {table
@@ -644,7 +815,7 @@ function ColGroup<TData>({ table, useFlexSize }: { table: TanStackTable<TData>; 
   );
 }
 
-function TableSurface<TData>(props: TableSurfaceProps<TData>) {
+function TableSurface<TData extends RowData>(props: TableSurfaceProps<TData>) {
   const {
     table,
     columns,
@@ -750,7 +921,7 @@ function TableSurface<TData>(props: TableSurfaceProps<TData>) {
   );
 }
 
-function DataTableRows<TData>({
+function DataTableRows<TData extends RowData>({
   table,
   columns,
   numericColumns,
@@ -761,8 +932,8 @@ function DataTableRows<TData>({
   collapsedGroups,
   onToggleGroup,
 }: {
-  table: TanStackTable<TData>;
-  columns: ColumnDef<TData, unknown>[];
+  table: DataTableInstance<TData>;
+  columns: readonly object[];
   numericColumns: Set<string>;
   truncate?: boolean;
   grouping: string | null;
@@ -841,17 +1012,26 @@ function categorizeSlots(children: React.ReactNode) {
 // DataTable
 // ---------------------------------------------------------------------------
 
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+interface DataTableProps<TData extends RowData, TValue extends CellData = unknown> {
+  columns: DataTableColumnDef<TData, TValue>[];
   data: TData[];
+  /**
+   * Returns a stable id for a row, such as its database key. Without it a row
+   * is identified by its index, so row selection stays on a position rather
+   * than a record when `data` is reordered, filtered or refetched.
+   *
+   * Pass a stable function (a module constant or `useCallback`). An inline
+   * function gives a new `useDataTable().table` object on every render.
+   */
+  getRowId?: (originalRow: TData, index: number) => string;
   /** @deprecated Use `<TableToolbar>` as a child instead */
   toolbar?: React.ReactNode;
   enableSorting?: boolean;
   enableColumnVisibility?: boolean;
   columnOrder?: ColumnOrderState;
   onColumnOrderChange?: (order: ColumnOrderState) => void;
-  columnVisibility?: VisibilityState;
-  onColumnVisibilityChange?: (vis: VisibilityState) => void;
+  columnVisibility?: ColumnVisibilityState;
+  onColumnVisibilityChange?: (vis: ColumnVisibilityState) => void;
   columnLabels?: Record<string, string>;
   onColumnLabelChange?: (columnId: string, label: string) => void;
   enablePagination?: boolean;
@@ -880,9 +1060,10 @@ interface DataTableProps<TData, TValue> {
   truncate?: boolean;
 }
 
-function DataTable<TData, TValue>({
+function DataTable<TData extends RowData, TValue extends CellData = unknown>({
   columns,
   data,
+  getRowId,
   toolbar,
   enableSorting = false,
   enableColumnVisibility = false,
@@ -914,7 +1095,7 @@ function DataTable<TData, TValue>({
   truncate = true,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [internalColumnVisibility, setInternalColumnVisibility] = React.useState<VisibilityState>({});
+  const [internalColumnVisibility, setInternalColumnVisibility] = React.useState<ColumnVisibilityState>({});
   const [internalColumnOrder, setInternalColumnOrder] = React.useState<ColumnOrderState>([]);
   const [internalColumnLabels, setInternalColumnLabels] = React.useState<Record<string, string>>({});
   const [internalPagination, setInternalPagination] = React.useState<PaginationState>({
@@ -947,7 +1128,7 @@ function DataTable<TData, TValue>({
 
   const handleVisibilityChange = React.useMemo(() => {
     if (!enableColumnVisibility) return;
-    return (updater: VisibilityState | ((prev: VisibilityState) => VisibilityState)) => {
+    return (updater: ColumnVisibilityState | ((prev: ColumnVisibilityState) => ColumnVisibilityState)) => {
       const next = typeof updater === "function" ? updater(columnVisibility) : updater;
       (onColumnVisibilityChange ?? setInternalColumnVisibility)(next);
     };
@@ -983,23 +1164,60 @@ function DataTable<TData, TValue>({
     [columnOrder, onColumnOrderChange],
   );
 
-  const table = useReactTable({
-    data: filteredData,
-    columns,
-    state: {
+  // A key that is switched off is passed as `undefined`, not left out: v9 then
+  // resolves it to the table's initial state. A missing key would fall back to
+  // the table's own copy of the last controlled value, so an order reset to
+  // `[]`, or sorting switched off after a sort, would keep showing the old state.
+  const tableState = React.useMemo(
+    () => ({
       sorting: enableSorting ? sorting : undefined,
       columnVisibility: enableColumnVisibility ? columnVisibility : undefined,
       columnOrder: columnOrder.length > 0 ? columnOrder : undefined,
       ...(enablePagination ? { pagination } : {}),
-    },
-    onSortingChange: enableSorting ? setSorting : undefined,
-    onPaginationChange: handlePaginationChange,
-    onColumnVisibilityChange: handleVisibilityChange,
-    onColumnOrderChange: handleColumnOrderChange,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: enableSorting || enableGrouping ? getSortedRowModel() : undefined,
-    getPaginationRowModel: enablePagination ? getPaginationRowModel() : undefined,
-  });
+    }),
+    [enableSorting, sorting, enableColumnVisibility, columnVisibility, columnOrder, enablePagination, pagination],
+  );
+
+  // Skipped when sorting is off: the scan reads every row of every column.
+  const tableColumns = React.useMemo(() => {
+    // v9 column definitions are invariant in their value type and the table
+    // options take the `unknown` form, so the caller's `TValue` is widened here.
+    const widened = columns as readonly DataTableColumnDef<TData>[];
+    return enableSorting ? withV8AutoSortFns(widened, filteredData) : widened;
+  }, [columns, filteredData, enableSorting]);
+
+  // Memoized because `useTable` returns a new `table` object whenever the
+  // options object changes. With stable options, `table` changes only with the
+  // data, the columns, `getRowId` or the table state.
+  const tableOptions = React.useMemo(
+    () => ({
+      features: dataTableFeatures,
+      data: filteredData,
+      columns: tableColumns,
+      getRowId,
+      state: tableState,
+      onSortingChange: enableSorting ? setSorting : undefined,
+      onPaginationChange: handlePaginationChange,
+      onColumnVisibilityChange: handleVisibilityChange,
+      onColumnOrderChange: handleColumnOrderChange,
+      // The paginated row model is always registered, so without pagination the
+      // table must be told not to slice rows into its default page of ten.
+      manualPagination: !enablePagination,
+    }),
+    [
+      filteredData,
+      tableColumns,
+      getRowId,
+      tableState,
+      enableSorting,
+      handlePaginationChange,
+      handleVisibilityChange,
+      handleColumnOrderChange,
+      enablePagination,
+    ],
+  );
+
+  const table = useTable(tableOptions);
 
   const setColumnLabel = React.useCallback(
     (columnId: string, label: string) => {
@@ -1022,8 +1240,8 @@ function DataTable<TData, TValue>({
 
   const hasExplicitSize = columns.some((c) => c.size != null);
 
-  // Not memoized: TanStack's table instance is a stable reference that mutates
-  // internally, so children reading table.getState() need fresh context on each render.
+  // Not memoized: `table` is a new object whenever the table state changes, and
+  // children reading `table.state` need that fresh object.
   const ctx = {
     table,
     columnLabels,
@@ -1036,7 +1254,7 @@ function DataTable<TData, TValue>({
     setGrouping: handleGroupingChange,
     groupConfig: resolvedGroupConfig,
     enableGrouping,
-  } as TableContextValue<unknown>;
+  } as unknown as TableContextValue<RowData>;
 
   const { toolbarSlots, filterSlots, groupSlots, paginationSlots, restSlots } = categorizeSlots(children);
 
@@ -1092,4 +1310,13 @@ function TableToolbar({ className, children, ...props }: React.ComponentProps<"d
 const TableToolbarWithRef = withRef("TableToolbar", TableToolbar);
 
 export { DataTable, TableToolbarWithRef as TableToolbar, useDataTable };
-export type { DataTableProps, FilterCondition, FilterOperator, FilterColumnConfig, GroupColumnConfig };
+export type {
+  DataTableColumnDef,
+  DataTableFeatures,
+  DataTableInstance,
+  DataTableProps,
+  FilterCondition,
+  FilterOperator,
+  FilterColumnConfig,
+  GroupColumnConfig,
+};

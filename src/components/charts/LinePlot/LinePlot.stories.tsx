@@ -925,6 +925,76 @@ export const ContainerFilled: Story = {
   },
 };
 
+export const HiddenParentOpened: Story = {
+  name: "Hidden Parent Opened",
+  parameters: {
+    zephyr: { testCaseId: "SW-T5976" },
+    layout: "fullscreen",
+  },
+  args: {
+    dataSeries: generateBasicDemoData(),
+    title: "Fills a panel that opens later",
+  },
+  decorators: [
+    (Story) => (
+      <div data-testid="hidden-panel" className="h-[600px] w-full" style={{ display: "none" }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    const panel = canvasElement.querySelector('[data-testid="hidden-panel"]') as HTMLElement;
+
+    await step("Chart mounts while its panel is hidden", async () => {
+      await waitFor(() => expect(panel.querySelector("svg[data-viz-panel]")).toBeInTheDocument(), {
+        timeout: 15000,
+      });
+    });
+
+    await step("Chart fills the panel once it opens", async () => {
+      panel.style.display = "";
+      await waitFor(() => {
+        const box = panel.querySelector("[data-ts-chart-box]") as HTMLElement;
+        expect(box.getBoundingClientRect().height).toBe(600);
+      });
+      await expectChartFitsItsBox(canvasElement);
+    });
+  },
+};
+
+export const MaxHeightParent: Story = {
+  name: "Max Height Parent",
+  parameters: {
+    zephyr: { testCaseId: "SW-T5977" },
+    layout: "fullscreen",
+  },
+  args: {
+    dataSeries: generateBasicDemoData(),
+    title: "Parent caps its height",
+  },
+  decorators: [
+    (Story) => (
+      <div className="flex max-h-[200px] w-[500px] flex-col">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    await step("Chart settles on one layout", async () => {
+      await waitFor(() => expect(canvasElement.querySelector("svg[data-viz-panel]")).toBeInTheDocument(), {
+        timeout: 15000,
+      });
+      const flow = canvasElement.querySelector("[data-ts-chart-box]")!.firstElementChild!;
+      let changes = 0;
+      const observer = new MutationObserver((records) => (changes += records.length));
+      observer.observe(flow, { attributes: true, attributeFilter: ["class"] });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      observer.disconnect();
+      expect(changes).toBe(0);
+    });
+  },
+};
+
 const lineRegressionData: LineDataSeries[] = [
   { name: "Run 1", x: [0, 1, 2, 3, 4, 5], y: [10, 18, 14, 22, 19, 25] },
   { name: "Run 2", x: [0, 1, 2, 3, 4, 5], y: [8, 12, 17, 15, 21, 23] },

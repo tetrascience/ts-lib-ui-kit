@@ -42,8 +42,8 @@ function DataTablePagination({
   const { table, grouping, enableGrouping } = useDataTable();
 
   const pageCount = table.getPageCount();
-  const { pageIndex, pageSize } = table.getState().pagination;
-  const totalRows = table.getFilteredRowModel().rows.length;
+  const { pageIndex, pageSize } = table.state.pagination;
+  const totalRows = table.getPrePaginatedRowModel().rows.length;
   const pageItems = getPageItems(pageCount, pageIndex);
 
   if (totalRows === 0) return null;

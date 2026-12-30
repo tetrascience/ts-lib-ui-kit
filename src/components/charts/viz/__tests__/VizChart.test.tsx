@@ -105,3 +105,43 @@ describe("VizChart height", () => {
     expect(onPlotHeight).toHaveBeenLastCalledWith(360);
   });
 });
+
+describe("VizChart filling its parent", () => {
+  type Observed = { element: Element; notify: (height: number) => void };
+  const observed: Observed[] = [];
+
+  beforeEach(() => {
+    observed.length = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(element: Element) {
+          const notify = (height: number) =>
+            this.callback([{ contentRect: { width: 100, height } } as ResizeObserverEntry], this as never);
+          observed.push({ element, notify });
+        }
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const resize = async (element: Element) => {
+    await act(async () => {
+      for (const entry of observed) if (entry.element === element) entry.notify(320);
+    });
+  };
+
+  it("rechecks the parent when the chart's own height changes", async () => {
+    await render({});
+    const box = document.querySelector("[data-ts-chart-box]")!;
+    const flow = box.firstElementChild!;
+    expect(flow.className).not.toContain("absolute");
+
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 352 });
+    await resize(flow);
+    expect(flow.className).toContain("absolute");
+  });
+});

@@ -15,7 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const React = require("react");
-const { render, waitFor } = require("@testing-library/react");
+const { act, render, waitFor } = require("@testing-library/react");
 
 const pkgDir = path.dirname(require.resolve("@tetrascience-npm/tetrascience-react-ui/package.json"));
 
@@ -74,4 +74,32 @@ test("MoleculeStructure mounts via the rdkit mock (rdkit is not installed here)"
   await waitFor(() => {
     expect(container.querySelector("svg")).toBeTruthy();
   });
+});
+
+test("DataTable renders and sorts with no TanStack Table package installed", () => {
+  // TanStack Table v9 publishes ESM only, which Jest's CommonJS runtime cannot
+  // `require`. The kit compiles it into `dist/vendor/` instead, so the table
+  // engine runs for real here with neither package present. Requiring the root
+  // entry as well proves the barrel, which reaches DataTable, still loads.
+  expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "react-table"))).toBe(false);
+  expect(fs.existsSync(path.join(process.cwd(), "node_modules", "@tanstack", "table-core"))).toBe(false);
+  expect(fs.existsSync(path.join(pkgDir, "dist", "vendor", "@tanstack", "table-core", "LICENSE"))).toBe(true);
+
+  const { DataTable } = require("@tetrascience-npm/tetrascience-react-ui/ui/data-table");
+  const { container } = render(
+    React.createElement(DataTable, {
+      enableSorting: true,
+      columns: [{ accessorKey: "name", header: "Name" }],
+      data: [{ name: "Bob" }, { name: "Alice" }],
+    }),
+  );
+  const cells = () => [...container.querySelectorAll("tbody td")].map((td) => td.textContent);
+  expect(cells()).toEqual(["Bob", "Alice"]);
+
+  const header = container.querySelector("thead th");
+  act(() => header.querySelector("button").click());
+  expect(cells()).toEqual(["Alice", "Bob"]);
+  expect(header.getAttribute("aria-sort")).toBe("ascending");
+
+  expect(require("@tetrascience-npm/tetrascience-react-ui").DataTable).toBe(DataTable);
 });

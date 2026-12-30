@@ -104,7 +104,7 @@ function DataTableColumnToggle({ className }: DataTableColumnToggleProps) {
   );
 
   const allColumns = table.getAllColumns().filter((col) => col.getCanHide());
-  const stateOrder = table.getState().columnOrder;
+  const stateOrder = table.state.columnOrder;
   const orderedIds =
     stateOrder && stateOrder.length > 0
       ? stateOrder.filter((id) => allColumns.some((c) => c.id === id))

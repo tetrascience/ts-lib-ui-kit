@@ -29,11 +29,13 @@ import { DEFAULT_JSON_VIEWER_LABELS, JsonViewContext } from "./shared";
 
 import type { JsonNode, JsonTree } from "./json-model";
 import type { JsonViewState, JsonViewerLabels, ResolvedJsonViewerLabels } from "./shared";
+import type { ToolbarVariant } from "@/components/ui/toolbar";
 
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Toolbar, ToolbarActions, ToolbarMain, toolbarBodyVars } from "@/components/ui/toolbar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,11 @@ export type JsonViewerProps = Omit<React.ComponentProps<"div">, "children" | "de
   onViewChange?: (view: JsonViewerView) => void;
   /** Hides the Tree / Code switch, for a viewer pinned to one rendering. */
   hideViewSwitch?: boolean;
+  /**
+   * Where the toolbar sits: `floating` (default) is a glass card the document
+   * scrolls under, `attached` a strip above it, for a viewer beside a `CodeBlock`.
+   */
+  toolbar?: ToolbarVariant;
   /** Containers shallower than this start expanded. */
   defaultExpandedDepth?: number;
   /** Overrides for the user-facing strings. */
@@ -79,6 +86,14 @@ async function writeClipboard(text: string) {
     return false;
   }
 }
+
+/** `--selected-foreground` is under AA on the floating toolbar's glass, so the pressed view keeps `--foreground`. */
+const VIEW_ITEM_CLASS = "gap-1.5 px-2 aria-checked:text-foreground data-[state=on]:text-foreground";
+/** In a narrow viewer the view switch shows icons alone, so the toolbar stays on one line; the names stay for assistive tech. */
+const VIEW_NAME_CLASS = "sr-only @min-[480px]/json-viewer:not-sr-only";
+
+/** While a narrow viewer is searched, expand / collapse all give their room to the match count and its buttons. */
+const MAKE_ROOM_FOR_MATCHES_CLASS = "@max-[479px]/json-viewer:hidden";
 
 function ToolbarButton({
   label,
@@ -119,6 +134,7 @@ function JsonViewer({
   defaultView = "tree",
   onViewChange,
   hideViewSwitch = false,
+  toolbar = "floating",
   defaultExpandedDepth = 2,
   labels: labelsProp,
   className,
@@ -258,103 +274,115 @@ function JsonViewer({
       <div
         data-slot="json-viewer"
         data-view={view}
+        data-toolbar={toolbar}
         className={cn(
-          "text-foreground flex min-h-0 w-full flex-col overflow-hidden rounded-lg border bg-[var(--shiki-bg)]",
+          "@container/json-viewer text-foreground relative flex min-h-0 w-full flex-col overflow-hidden rounded-lg border bg-[var(--shiki-bg)]",
           className,
         )}
         {...props}
       >
-        <div
-          data-slot="json-viewer-toolbar"
-          className="bg-muted/50 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-2 py-1.5"
-        >
-          <InputGroup size="sm" className="bg-background w-64 max-w-full min-w-40 flex-1 sm:flex-none">
-            <InputGroupAddon>
-              <SearchIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              value={query}
-              aria-label={labels.searchLabel}
-              placeholder={labels.searchPlaceholder}
-              onChange={(event) => handleQueryChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                stepMatch(event.shiftKey ? -1 : 1);
-              }}
-              className="[&::-webkit-search-cancel-button]:appearance-none"
-            />
-            {hasQuery ? (
-              <InputGroupAddon align="inline-end" className="gap-0.5">
-                <span
-                  data-slot="json-viewer-match-count"
-                  aria-live="polite"
-                  className="text-foreground px-1 text-xs font-normal whitespace-nowrap tabular-nums"
-                >
-                  {matchSummary}
-                </span>
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label={labels.previousMatch}
-                  disabled={matches.length === 0}
-                  onClick={() => stepMatch(-1)}
-                >
-                  <ChevronUpIcon />
-                </InputGroupButton>
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label={labels.nextMatch}
-                  disabled={matches.length === 0}
-                  onClick={() => stepMatch(1)}
-                >
-                  <ChevronDownIcon />
-                </InputGroupButton>
+        <Toolbar data-slot="json-viewer-toolbar" variant={toolbar} aria-label={labels.toolbarLabel}>
+          <ToolbarMain>
+            <InputGroup size="sm" className="bg-background -my-1 -ml-1 max-w-64 min-w-24 flex-1">
+              <InputGroupAddon>
+                <SearchIcon />
               </InputGroupAddon>
-            ) : null}
-          </InputGroup>
+              <InputGroupInput
+                type="search"
+                value={query}
+                aria-label={labels.searchLabel}
+                placeholder={labels.searchPlaceholder}
+                onChange={(event) => handleQueryChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  stepMatch(event.shiftKey ? -1 : 1);
+                }}
+                className="[&::-webkit-search-cancel-button]:appearance-none"
+              />
+              {hasQuery ? (
+                <InputGroupAddon align="inline-end" className="gap-0.5">
+                  <span
+                    data-slot="json-viewer-match-count"
+                    aria-live="polite"
+                    className="text-foreground px-1 text-xs font-normal whitespace-nowrap tabular-nums"
+                  >
+                    {matchSummary}
+                  </span>
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label={labels.previousMatch}
+                    disabled={matches.length === 0}
+                    onClick={() => stepMatch(-1)}
+                  >
+                    <ChevronUpIcon />
+                  </InputGroupButton>
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label={labels.nextMatch}
+                    disabled={matches.length === 0}
+                    onClick={() => stepMatch(1)}
+                  >
+                    <ChevronDownIcon />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              ) : null}
+            </InputGroup>
 
-          <div className="ml-auto flex items-center gap-1">
-            {hideViewSwitch ? null : (
-              <>
-                <ToggleGroup
-                  type="single"
-                  size="sm"
-                  variant="outline"
-                  value={view}
-                  aria-label={labels.viewLabel}
-                  onValueChange={(next) => {
-                    if (next === "tree" || next === "code") setView(next);
-                  }}
-                >
-                  <ToggleGroupItem value="tree" className="gap-1.5 px-2">
-                    <ListTreeIcon />
-                    {labels.treeView}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="code" className="gap-1.5 px-2">
-                    <BracesIcon />
-                    {labels.codeView}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-                <Separator orientation="vertical" className="mx-1 h-5" />
-              </>
-            )}
-            <ToolbarButton label={labels.expandAll} onClick={handleExpandAll}>
-              <ChevronsUpDownIcon />
-            </ToolbarButton>
-            <ToolbarButton label={labels.collapseAll} onClick={handleCollapseAll}>
-              <ChevronsDownUpIcon />
-            </ToolbarButton>
-            <ToolbarButton label={labels.copyJson} onClick={() => void handleCopyJson()}>
-              {copied ? <CheckIcon /> : <CopyIcon />}
-            </ToolbarButton>
-          </div>
-        </div>
+            <ToolbarActions>
+              {hideViewSwitch ? null : (
+                <>
+                  <ToggleGroup
+                    type="single"
+                    size="sm"
+                    variant="outline"
+                    value={view}
+                    aria-label={labels.viewLabel}
+                    onValueChange={(next) => {
+                      if (next === "tree" || next === "code") setView(next);
+                    }}
+                  >
+                    <ToggleGroupItem value="tree" className={VIEW_ITEM_CLASS}>
+                      <ListTreeIcon />
+                      <span className={VIEW_NAME_CLASS}>{labels.treeView}</span>
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="code" className={VIEW_ITEM_CLASS}>
+                      <BracesIcon />
+                      <span className={VIEW_NAME_CLASS}>{labels.codeView}</span>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <Separator
+                    orientation="vertical"
+                    className={cn("h-5 data-vertical:self-center", hasQuery && MAKE_ROOM_FOR_MATCHES_CLASS)}
+                  />
+                </>
+              )}
+              <div className={cn("flex items-center gap-2", hasQuery && MAKE_ROOM_FOR_MATCHES_CLASS)}>
+                <ToolbarButton label={labels.expandAll} onClick={handleExpandAll}>
+                  <ChevronsUpDownIcon />
+                </ToolbarButton>
+                <ToolbarButton label={labels.collapseAll} onClick={handleCollapseAll}>
+                  <ChevronsDownUpIcon />
+                </ToolbarButton>
+              </div>
+              <ToolbarButton label={labels.copyJson} onClick={() => void handleCopyJson()}>
+                {copied ? <CheckIcon /> : <CopyIcon />}
+              </ToolbarButton>
+            </ToolbarActions>
+          </ToolbarMain>
+        </Toolbar>
 
         <div
           ref={bodyRef}
           data-slot="json-viewer-body"
-          className={cn("min-h-0 flex-1", view === "code" ? "overflow-hidden" : "overflow-auto")}
+          style={toolbarBodyVars({ variant: toolbar })}
+          className={cn(
+            "min-h-0 flex-1",
+            // The code view scrolls inside its `CodeBlock`, which takes the same padding.
+            view === "code"
+              ? "overflow-hidden"
+              : "scroll-pt-(--toolbar-scroll-pad) overflow-auto pt-(--toolbar-body-pad)",
+          )}
         >
           <JsonViewContext.Provider value={viewState}>
             {view === "code" ? <JsonCodeView /> : <JsonTreeView />}

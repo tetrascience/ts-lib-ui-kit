@@ -29,6 +29,9 @@ const meta: Meta<typeof JsonViewer> = {
     },
   },
   tags: ["autodocs"],
+  argTypes: {
+    toolbar: { control: { type: "inline-radio" }, options: ["floating", "attached"] },
+  },
   args: {
     value: activityLogEvent,
     className: "h-[30rem] max-w-3xl",
@@ -44,6 +47,14 @@ export const TreeView: Story = {
   args: { defaultView: "tree" },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+
+    await step("The toolbar floats clear of the first row", async () => {
+      const toolbar = canvas.getByRole("toolbar", { name: "JSON toolbar" });
+      await expect(toolbar).toHaveAttribute("data-variant", "floating");
+      await expect(toolbar.getBoundingClientRect().height).toBe(36);
+      const firstRow = canvas.getAllByRole("treeitem")[0];
+      await expect(firstRow.getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+    });
 
     await step("Renders the document as an ARIA tree", async () => {
       await expect(canvas.getByRole("tree", { name: "JSON document" })).toBeInTheDocument();
@@ -98,6 +109,56 @@ export const CodeView: Story = {
       await userEvent.click(canvas.getByRole("radio", { name: "Tree" }));
       await expect(canvas.getByRole("treeitem", { name: /^source/ })).toHaveAttribute("aria-expanded", "true");
     });
+  },
+};
+
+/** The document scrolls under the glass in both views, and a match that is stepped to lands below it. */
+export const ToolbarFloatingScrolled: Story = {
+  args: { value: largeDocument, defaultView: "code", className: "h-80 max-w-3xl" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toolbar = canvas.getByRole("toolbar", { name: "JSON toolbar" });
+    const scroller = await waitFor(() => {
+      const element = canvasElement.querySelector("[data-slot=code-block-line-number]")?.closest("[tabindex='0']");
+      if (!element) throw new Error("code not rendered");
+      return element;
+    });
+    const firstLine = canvasElement.querySelector('[data-line="1"]');
+    const lineTop = (line: Element | null) => line?.getBoundingClientRect().top;
+    await expect(lineTop(firstLine)).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+    scroller.scrollTop = 400;
+    const line = [...canvasElement.querySelectorAll("[data-line]")].findLast(
+      (element) => (lineTop(element) ?? 0) < scroller.getBoundingClientRect().top,
+    );
+    line?.scrollIntoView({ block: "nearest" });
+    await expect(line).toBeDefined();
+    await expect(lineTop(line ?? null)).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+  },
+};
+
+/** `toolbar="attached"`: a strip above the document, for a viewer beside a `CodeBlock`, so the two headers match. */
+export const ToolbarAttached: Story = {
+  args: { toolbar: "attached" },
+  play: async ({ canvasElement }) => {
+    const toolbar = within(canvasElement).getByRole("toolbar", { name: "JSON toolbar" });
+    const body = canvasElement.querySelector("[data-slot=json-viewer-body]");
+    await expect(getComputedStyle(toolbar).position).toBe("static");
+    await expect(body?.getBoundingClientRect().top).toBe(toolbar.getBoundingClientRect().bottom);
+  },
+};
+
+/** In a narrow panel the view switch drops to icons, expand / collapse all step aside while searching, and the toolbar stays on one line. */
+export const NarrowContainer: Story = {
+  args: { className: "h-80 w-80" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toolbar = canvas.getByRole("toolbar", { name: "JSON toolbar" });
+    await userEvent.type(canvas.getByRole("searchbox", { name: "Search JSON" }), "user");
+    await expect(toolbar.getBoundingClientRect().height).toBe(36);
+    await expect(toolbar.scrollWidth).toBeLessThanOrEqual(toolbar.clientWidth);
+    const viewSwitch = canvas.getByRole("radio", { name: "Tree" });
+    const next = canvas.getByRole("button", { name: "Next match" });
+    await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(viewSwitch.getBoundingClientRect().left);
   },
 };
 

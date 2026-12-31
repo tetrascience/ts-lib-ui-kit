@@ -72,7 +72,7 @@ export function JsonCodeView() {
         unfoldLineLabel={labels.unfoldLine}
         // Fills the viewer's body and scrolls inside it, so the horizontal scrollbar stays in view
         // however long the document is. The viewer supplies the frame, hence no border of its own.
-        className="h-full rounded-none border-0 [&_code]:text-[13px] [&_pre]:py-1 [&_pre]:text-[13px] [&>div]:h-full"
+        className="h-full rounded-none border-0 [&_code]:text-[13px] [&_pre]:py-1 [&_pre]:text-[13px] [&>div]:h-full [&>div]:scroll-pt-(--toolbar-scroll-pad) [&>div]:pt-(--toolbar-body-pad)"
       />
     </div>
   );

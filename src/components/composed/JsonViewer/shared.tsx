@@ -17,6 +17,8 @@ export interface JsonViewerLabels {
   treeLabel?: string;
   searchPlaceholder?: string;
   searchLabel?: string;
+  /** Accessible name of the toolbar. */
+  toolbarLabel?: string;
   /** Match counter beside the search field, e.g. `2 of 14`. */
   matchCount?: (current: number, total: number) => string;
   noMatches?: string;
@@ -49,6 +51,7 @@ export const DEFAULT_JSON_VIEWER_LABELS = {
   treeLabel: "JSON document",
   searchPlaceholder: "Search keys and values",
   searchLabel: "Search JSON",
+  toolbarLabel: "JSON toolbar",
   matchCount: (current, total) => `${current} of ${total}`,
   noMatches: "No results",
   previousMatch: "Previous match",

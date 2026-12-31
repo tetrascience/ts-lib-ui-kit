@@ -101,6 +101,7 @@ import {
 | `Resizable`              | Layout & Structure | `resizable`                | —                                                        | Stable |
 | `ScrollArea`             | Layout & Structure | `scroll-area`              | —                                                        | Stable |
 | `Separator`              | Layout & Structure | `separator`                | —                                                        | Stable |
+| `Toolbar`                | Layout & Structure | —                          | Viewer header, floating glass card or attached strip     | In Dev |
 | `AlertDialog`            | Overlays           | `alert-dialog`             | —                                                        | Stable |
 | `Dialog`                 | Overlays           | `dialog`                   | —                                                        | Stable |
 | `HoverCard`              | Overlays           | `hover-card`               | —                                                        | Stable |
@@ -116,9 +117,10 @@ import {
 | `Avatar`                 | Data Display       | `avatar`                   | —                                                        | Stable |
 | `Badge`                  | Data Display       | `badge`                    | —                                                        | Stable |
 | `Carousel`               | Data Display       | `carousel`                 | —                                                        | Stable |
-| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter       | Stable |
+| `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki, optional folding | Stable |
 | `DataTable`              | Data Display       | —                          | TanStack Table v9 wrapper, pagination, column toggle     | In Dev |
 | `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
+| `JsonViewer`             | Data Display       | —                          | Foldable JSON, Tree + code views, shared `Toolbar`       | In Dev |
 | `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |
 | `Snippet`                | Data Display       | —                          | Copy-to-clipboard command box, built on InputGroup       | Stable |
 | `Table`                  | Data Display       | `table`                    | —                                                        | Stable |

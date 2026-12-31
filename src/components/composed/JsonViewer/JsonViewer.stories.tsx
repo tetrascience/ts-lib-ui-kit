@@ -127,9 +127,13 @@ export const ToolbarFloatingScrolled: Story = {
     const lineTop = (line: Element | null) => line?.getBoundingClientRect().top;
     await expect(lineTop(firstLine)).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
     scroller.scrollTop = 400;
-    const line = [...canvasElement.querySelectorAll("[data-line]")].findLast(
-      (element) => (lineTop(element) ?? 0) < scroller.getBoundingClientRect().top,
-    );
+    // The last line above the scroller's top edge. A loop rather than `findLast`: the project's
+    // `lib` is ES2022.
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    let line: Element | undefined;
+    for (const element of canvasElement.querySelectorAll("[data-line]")) {
+      if ((lineTop(element) ?? 0) < scrollerTop) line = element;
+    }
     line?.scrollIntoView({ block: "nearest" });
     await expect(line).toBeDefined();
     await expect(lineTop(line ?? null)).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);

@@ -80,6 +80,7 @@ export const OutputAvailable: Story = {
         <ToolContent>
           <ToolInput input={{ location: "San Francisco, CA" }} />
           <ToolOutput
+            errorText={undefined}
             output={{
               temperature: 68,
               unit: "fahrenheit",
@@ -109,7 +110,7 @@ export const OutputError: Story = {
         <ToolHeader type="tool-read_file" state="output-error" />
         <ToolContent>
           <ToolInput input={{ path: "/etc/shadow" }} />
-          <ToolOutput output="Error: Permission denied — cannot read /etc/shadow" />
+          <ToolOutput errorText="Permission denied — cannot read /etc/shadow" output={undefined} />
         </ToolContent>
       </Tool>
     </div>
@@ -132,7 +133,7 @@ export const CustomTitle: Story = {
         <ToolHeader type="tool-execute_code" state="output-available" title="Run Python Script" />
         <ToolContent>
           <ToolInput input={{ code: "print('Hello, world!')", language: "python" }} />
-          <ToolOutput output={{ stdout: "Hello, world!\n", exitCode: 0 }} />
+          <ToolOutput errorText={undefined} output={{ stdout: "Hello, world!\n", exitCode: 0 }} />
         </ToolContent>
       </Tool>
     </div>
@@ -243,6 +244,12 @@ export const OutputEdgeCases: Story = {
           <ToolOutput errorText={undefined} output={<span>Manual review required</span>} />
         </ToolContent>
       </Tool>
+      <Tool defaultOpen>
+        <ToolHeader state="output-available" type="tool-update_rows" />
+        <ToolContent>
+          <ToolOutput errorText={undefined} output="3 rows updated" />
+        </ToolContent>
+      </Tool>
     </div>
   ),
   play: async ({ canvasElement, step }) => {
@@ -259,6 +266,10 @@ export const OutputEdgeCases: Story = {
       await expect(canvas.getByText("Denied by policy")).toBeInTheDocument();
       await expect(canvas.getByText("Denied")).toBeInTheDocument();
       await expect(canvas.getByText("Manual review required")).toBeInTheDocument();
+    });
+
+    await step("A plain string output renders as a code block", async () => {
+      await waitFor(() => expect(canvasElement.textContent).toContain("3 rows updated"));
     });
   },
   parameters: {

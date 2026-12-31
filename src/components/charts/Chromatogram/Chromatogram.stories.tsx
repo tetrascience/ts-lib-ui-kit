@@ -1,5 +1,7 @@
 import { expect, waitFor, within } from "storybook/test";
 
+import { expectChartFitsItsBox } from "../../../../.storybook/chart-assertions";
+
 import { Chromatogram, type ChromatogramSeries, type PeakAnnotation } from "./Chromatogram";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -146,6 +148,8 @@ export const SingleTrace: Story = {
       const container = canvasElement.querySelector("svg");
       expect(container).toBeInTheDocument();
     });
+
+    await step("Chart fits its box", () => expectChartFitsItsBox(canvasElement));
   },
   parameters: {
     docs: {

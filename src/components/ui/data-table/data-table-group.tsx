@@ -6,7 +6,8 @@ import { useId } from "react";
 
 import { useDataTable } from "./data-table";
 
-import type { Column } from "@tanstack/react-table";
+import type { DataTableFeatures } from "./data-table";
+import type { Column, RowData } from "@tanstack/react-table";
 
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 function getColumnLabel(
   colId: string,
   columnLabels: Record<string, string>,
-  col: Column<unknown, unknown> | undefined,
+  col: Column<DataTableFeatures, RowData, unknown> | undefined,
 ): string {
   const meta = col?.columnDef.meta as { label?: string } | undefined;
   return (

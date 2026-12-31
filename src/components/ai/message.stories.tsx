@@ -21,7 +21,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Snippet, SnippetCopyButton, SnippetInput } from "@/components/ui/snippet";
 
-const meta: Meta = {
+/** Spy callbacks individual stories pass through `args` so they show in the Actions panel. */
+interface StoryArgs {
+  onAction?: () => void;
+  onBranchChange?: (index: number) => void;
+}
+
+const meta: Meta<StoryArgs> = {
   title: "AI Elements/Conversation/Message",
   parameters: {
     layout: "padded",
@@ -31,7 +37,7 @@ const meta: Meta = {
 
 export default meta;
 
-type Story = StoryObj;
+type Story = StoryObj<StoryArgs>;
 
 export const UserMessage: Story = {
   render: () => (
@@ -230,11 +236,11 @@ export const TooltipAndBranchNavigation: Story = {
   render: (args) => (
     <div className="w-full max-w-2xl space-y-3">
       <MessageActions>
-        <MessageAction onClick={args.onAction as () => void} tooltip="Copy response">
+        <MessageAction onClick={args.onAction} tooltip="Copy response">
           <CopyIcon className="size-3" />
         </MessageAction>
       </MessageActions>
-      <MessageBranch onBranchChange={args.onBranchChange as (index: number) => void}>
+      <MessageBranch onBranchChange={args.onBranchChange}>
         <MessageBranchContent>
           <Message from="assistant" key="branch-a">
             <MessageContent>

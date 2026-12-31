@@ -165,9 +165,7 @@ class MockSpeechRecognition extends EventTarget {
 
 const withMockSpeechRecognition = (Story: React.FC) => {
   // Replace before Story renders so detectSpeechInputMode + useEffect both see the mock
-  // @ts-expect-error — replacing browser API for testing
   window.SpeechRecognition = MockSpeechRecognition;
-  // @ts-expect-error — replacing browser API for testing
   window.webkitSpeechRecognition = MockSpeechRecognition;
   return React.createElement(Story);
 };
@@ -460,9 +458,7 @@ export const TranscriptionResult: Story = {
           this.dispatchEvent(new Event("end"));
         }
       }
-      // @ts-expect-error — replacing browser API for testing
       window.SpeechRecognition = AutoResultRecognition;
-      // @ts-expect-error — replacing browser API for testing
       window.webkitSpeechRecognition = AutoResultRecognition;
       return React.createElement(Story);
     },
@@ -505,9 +501,7 @@ export const RecognitionError: Story = {
           this.dispatchEvent(new Event("end"));
         }
       }
-      // @ts-expect-error — replacing browser API for testing
       window.SpeechRecognition = ErrorRecognition;
-      // @ts-expect-error — replacing browser API for testing
       window.webkitSpeechRecognition = ErrorRecognition;
       return React.createElement(Story);
     },

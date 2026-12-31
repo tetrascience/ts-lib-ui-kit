@@ -113,7 +113,14 @@ export { ConfirmationTitleWithRef as ConfirmationTitle };
 // ConfirmationCode — monospace command/code block
 // ---------------------------------------------------------------------------
 
-export type ConfirmationCodeProps = ComponentProps<typeof CodeBlock>;
+// The code comes from `children` and the language is fixed to bash. `code` and `language` were
+// required here before UXT-105 although both were ignored, so they stay accepted for existing callers.
+export type ConfirmationCodeProps = Omit<ComponentProps<typeof CodeBlock>, "code" | "language"> & {
+  /** @deprecated Ignored: the code is taken from `children`. */
+  code?: string;
+  /** @deprecated Ignored: the language is always `bash`. */
+  language?: ComponentProps<typeof CodeBlock>["language"];
+};
 
 const ConfirmationCode = ({ className, children, ...props }: ConfirmationCodeProps) => (
   <CodeBlock className={cn(className)} {...props} language="bash" code={children?.toString() ?? ""} />

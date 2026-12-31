@@ -1,11 +1,249 @@
 # Migration Guides
 
-- **[v0.7.x → v1.0.0](#migrating-from-v07x-to-v100)** — current release. Chart renames, removed
-  components, optional peer dependencies, per-component imports.
+- [v1.2.x → v1.3.0](#migrating-from-v12x-to-v130) — next release. `DataTable` runs on TanStack
+  Table v9: column types and the `useDataTable().table` instance change. `TDPLink` is no longer
+  underlined at rest.
+- **[v1.1.x → v1.2.0](#migrating-from-v11x-to-v120)** — current release. Charts draw through
+  ts-lib-viz: a new optional peer, and some chart props now have no effect.
+- [v0.7.x → v1.0.0](#migrating-from-v07x-to-v100) — chart renames, removed components, optional
+  peer dependencies, per-component imports.
 - [Legacy: atom/molecule/organism → shadcn/Radix UI](#migration-guide-ts-lib-ui-kit-v2-shadcnradix-ui)
   — the older restructure, kept for apps still on the pre-shadcn architecture.
 
 ---
+
+## Migrating from v1.2.x to v1.3.0
+
+> **Jira:** [UXT-472](https://tetrascience.atlassian.net/browse/UXT-472) (DataTable on TanStack
+> Table v9, keyboard sort, `aria-sort`, `getRowId`) ·
+> [UXT-342](https://tetrascience.atlassian.net/browse/UXT-342) (link style)
+
+`DataTable` moves from TanStack Table v8 to v9. A table that passes plain column objects and data
+renders, sorts, pages, filters and groups as before. The changes below are **breaking** for an app
+that does any of these:
+
+- types its columns with TanStack's `ColumnDef`,
+- reads the table instance from `useDataTable()`,
+- uses a TanStack feature the DataTable does not register,
+- counts the buttons or tab stops in a sortable header.
+
+### Upgrade checklist
+
+1. Replace `ColumnDef<Row>` from `@tanstack/react-table` with `DataTableColumnDef<Row>` from the kit.
+2. Replace `table.getState()` with `table.state`.
+3. Rename `sortingFn` to `sortFn` in column definitions.
+4. Check each TanStack API you call on a row, column, cell or the table against
+   [the registered features](#only-the-registered-tanstack-features-are-available).
+5. Check tests that count the buttons or tab stops in a sortable header.
+
+### Column and table types
+
+TanStack Table v9 puts the table's feature set first in every type, so `ColumnDef<Row>` no longer
+compiles. The kit exports the types bound to the DataTable's feature set:
+
+```tsx
+// Before
+import type { ColumnDef } from "@tanstack/react-table";
+const columns: ColumnDef<Row>[] = [{ accessorKey: "name", header: "Name" }];
+
+// After
+import type { DataTableColumnDef } from "@tetrascience-npm/tetrascience-react-ui";
+const columns: DataTableColumnDef<Row>[] = [{ accessorKey: "name", header: "Name" }];
+```
+
+| v1.2.x                                             | v1.3.0                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ColumnDef<Row>`, `ColumnDef<Row, unknown>`        | `DataTableColumnDef<Row>`                                                 |
+| `Table<Row>` for `useDataTable().table`            | `DataTableInstance<Row>`                                                  |
+| `Row<Row>`, `Column<Row>`, `Cell<Row, V>`, …       | Add `DataTableFeatures` first: `Row<DataTableFeatures, Row>`              |
+| `interface ColumnMeta<TData, TValue>` augmentation | `interface ColumnMeta<TFeatures extends TableFeatures, TData, TValue>`    |
+| Row type of `unknown` or a primitive               | An object or an array. `DataTable` and `useDataTable` now require it      |
+| `VisibilityState`                                  | `ColumnVisibilityState`. The `columnVisibility` prop's shape is unchanged |
+
+### `useDataTable().table` is a v9 table
+
+| v1.2.x                                       | v1.3.0                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `table.getState()`                           | `table.state`                                                                                          |
+| `table.getState().pagination`                | `table.state.pagination`                                                                               |
+| `table.getFilteredRowModel()`                | `table.getPrePaginatedRowModel()`. The DataTable filters `data` itself, so the two always matched      |
+| `const { getValue } = row`                   | `row.getValue("name")`. Row, cell, column and header methods can no longer be destructured             |
+| `rows.map(row.getVisibleCells)`              | `rows.map((row) => row.getVisibleCells())`                                                             |
+| `table.getIsSomeRowsSelected()` for "partly" | `table.getIsSomeRowsSelected() && !table.getIsAllRowsSelected()`. It is now true when all are selected |
+| `sortingFn`, `column.getSortingFn()`         | `sortFn`, `column.getSortFn()`                                                                         |
+
+### `table` is a new object when the table changes
+
+In v1.2.x `useDataTable().table` was one object for the life of the DataTable. In v9 it is a new
+object whenever the data, the columns, `getRowId` or the table state changes, so an effect that
+lists `table` as a dependency re-runs on each of those. Depend on the state you read instead:
+
+```tsx
+const { table } = useDataTable<Row>();
+const { rowSelection } = table.state;
+useEffect(() => {
+  onSelect(table.getSelectedRowModel().rows.map((row) => row.original));
+  // `table` is left out: it also changes on a sort or a page change.
+}, [rowSelection, onSelect]);
+```
+
+Pass `columns`, `data` and `getRowId` as stable references (module constants, `useMemo`,
+`useCallback`). An inline value gives a new `table` on every render.
+
+### Only the registered TanStack features are available
+
+v8 bundled every feature. v9 exposes an API only when its feature is registered, and the DataTable
+registers the ones it uses: **column order, size and visibility, and row pagination, selection and
+sorting**, with every built-in sort function. An API from any other feature is now `undefined` at
+run time and a type error at build time. That covers column pinning, column resizing, row
+expanding, row pinning, faceting, and TanStack's own column filtering, global filtering and
+grouping, for example `column.pin()`, `row.getIsExpanded()` and `column.setFilterValue()`.
+
+The DataTable's own `enableFiltering` and `enableGrouping` do not use those TanStack features and
+are unaffected. If your app needs one of the others, tell the UX Tools team.
+
+### Sortable headers are buttons
+
+A sortable column header now holds a native `<button data-slot="data-table-sort">` around its sort
+icon, named by the header label. Before, only a mouse could sort.
+
+- A keyboard user can Tab to the button and press Enter or Space to sort. Each sortable column adds
+  one tab stop.
+- Clicking anywhere on the header label or icon still sorts.
+- The `<th>` carries `aria-sort`: `ascending` or `descending` on the sorted column, `none` on the
+  other sortable columns, and no attribute on a column that cannot sort.
+- The label is outside the button, so a `header` template that renders its own control stays valid
+  markup. A click on a link, button, input, select or textarea in the template no longer sorts the
+  column. In v1.2.x it bubbled to the sort handler.
+- A tooltip trigger around the label still works as before: hovering opens the tooltip, and
+  clicking the label sorts.
+- In tests, select the button by role (`getByRole("button", { name: "Name" })`) or by
+  `[data-slot="data-table-sort"]`.
+
+### New: `getRowId`
+
+`DataTable` accepts `getRowId`. Without it a row's id is its index, so row selection stays on a
+position. With it, selection follows the record when `data` is re-sorted, filtered or refetched:
+
+```tsx
+// At module scope, so the function is the same on every render.
+const getRowId = (row: Row) => row.id;
+
+<DataTable columns={columns} data={data} getRowId={getRowId} />;
+```
+
+### Packaging
+
+- TanStack Table v9 is published as ES modules only, which Jest's CommonJS runtime cannot load. The
+  kit therefore compiles it into its own `dist/vendor/` and no longer imports
+  `@tanstack/react-table` at run time. Jest needs no new configuration.
+- `@tanstack/react-table` stays a dependency of the kit, now at `^9.3.6`, because the kit's types
+  import it. `@tanstack/react-store` and `@tanstack/store` are new dependencies.
+- An app that imports `@tanstack/react-table` itself resolves its own copy. Keep it on v9 if you
+  pass its types to the kit. Under Jest that import needs your own transform for the package, as
+  any ES-module-only dependency does.
+
+### `TDPLink` is no longer underlined at rest
+
+`TDPLink` now shows its underline on hover only, matching the `link` variants of `Button` and
+`Badge`.
+
+- **Add `className="underline"` to a `TDPLink` inside a block of body text.** Without the underline
+  the link differs from the surrounding text by colour alone, at about 2.1:1, below the 3:1 that
+  WCAG 1.4.1 requires. A link that stands on its own (a table cell, a toolbar, a card footer) needs
+  no change.
+- **An app's own global `a { color: … }` rule now applies to `TDPLink`.** The colour used to be an
+  inline style; it is now the layered `text-primary` utility class, which any unlayered rule
+  outranks. Pass a colour class through `className` to set it per link.
+
+---
+
+## Migrating from v1.1.x to v1.2.0
+
+> **Jira:** [UXT-251](https://tetrascience.atlassian.net/browse/UXT-251) and
+> [UXT-276](https://tetrascience.atlassian.net/browse/UXT-276) (charts on ts-lib-viz) ·
+> [UXT-453](https://tetrascience.atlassian.net/browse/UXT-453) (peer range) ·
+> [UXT-77](https://tetrascience.atlassian.net/browse/UXT-77) (React 18) ·
+> [UXT-255](https://tetrascience.atlassian.net/browse/UXT-255) (typeface)
+
+No prop or export is removed or renamed, so your app still typechecks. Two things can still change
+what your users see. Check them before upgrading if your app renders charts.
+
+1. **The charts need `@tetrascience-npm/ts-lib-viz`.** In 1.1.x they drew with Plotly. In 1.2.0
+   every chart draws through ts-lib-viz instead. A missing ts-lib-viz does not fail the build: the
+   chart renders as an empty box and the console logs `Failed to load '@tetrascience-npm/ts-lib-viz'`.
+2. **Some chart props now have no effect.** ts-lib-viz has no equivalent for them. Code that passes
+   them still compiles, but they are ignored. The full list is
+   [below](#chart-props-that-v120-ignores). The one most likely to matter is Chromatogram peak
+   selection.
+
+### Upgrade checklist
+
+```bash
+# 1. Upgrade
+yarn add @tetrascience-npm/tetrascience-react-ui@^1.2.0
+
+# 2. If you render any chart, install ts-lib-viz. Any 0.x from 0.1.6 is accepted.
+yarn add @tetrascience-npm/ts-lib-viz
+
+# 3. Keep plotly.js-dist only if you use ChartTooltip. No chart needs it any more.
+```
+
+Then check your app against [the props that no longer apply](#chart-props-that-v120-ignores) and
+open a page with each chart you use.
+
+### Chromatogram peak selection no longer works
+
+`Chromatogram` still draws its traces, peak labels, regions and boundary markers. It no longer
+reacts to clicking or hovering a peak. These props are accepted and do nothing:
+
+- `selectedPeakIds`: no peak is drawn as selected.
+- `onPeakClick` and `onPeakHover`: never called.
+- `selectionAppearance`: has nothing to style.
+
+No error or warning is shown. If your app selects peaks, for example to open peak details or to
+link a peak to a table row, keep that interaction outside the chart, such as a peak table or list
+beside it, or stay on 1.1.x until ts-lib-viz supports peak selection. That gap is tracked for v1.3.0
+in [UXT-245](https://tetrascience.atlassian.net/browse/UXT-245).
+
+### Chart props that v1.2.0 ignores
+
+Each of these props is still accepted and type-checks, but has no effect in 1.2.0. Each component's
+JSDoc carries the same list.
+
+| Component                                 | Props with no effect                                                                  | What you get instead                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `Chromatogram`                            | `selectedPeakIds`, `onPeakClick`, `onPeakHover`, `selectionAppearance`                | No peak selection (see above)                                                                            |
+| `Chromatogram`                            | `annotationStyle`, `annotationOverlapThreshold`                                       | Peak labels draw in ts-lib-viz's one style: no arrow-or-inline choice and no overlap stagger             |
+| `Chromatogram`                            | `titleFontSize`, `titleTopMargin`                                                     | The kit's title style                                                                                    |
+| `Chromatogram`                            | The crosshair, export button and legend toggle                                        | Not drawn                                                                                                |
+| `StackedChromatogram`, `Electropherogram` | Click and hover selection, annotation arrows, the Plotly spline                       | No selection, no arrows, no spline smoothing                                                             |
+| `ScatterPlotInteractive`                  | `tooltip.content`, `tooltip.enabled`                                                  | The tooltip always shows `tooltip.fields`                                                                |
+| `ScatterPlotInteractive`                  | `showColorBar`                                                                        | A continuous colour always shows its legend                                                              |
+| `ScatterPlotInteractive`                  | A named `colorMapping.colorScale` (a string)                                          | The kit's diverging ramp. A list of stops is still drawn as given                                        |
+| `ScatterPlotInteractive`                  | `shapeMapping.categoryShapes`                                                         | ts-lib-viz picks the glyph for each category                                                             |
+| `ScatterPlotInteractive`                  | A `categorical` `sizeMapping` (`categorySizes`), `sizeMapping.min`, `sizeMapping.max` | Every point at the default size; a continuous size spans the data's own range                            |
+| `PlateMap`                                | `regions[].fillColor`                                                                 | Region outlines are drawn, fills are not                                                                 |
+| `PlateMap`                                | `markerShape` other than `circle` or `square`                                         | Wells draw as points, so only those two shapes are drawn                                                 |
+| `LinePlot`                                | A series' `symbol`                                                                    | Every marker is a circle                                                                                 |
+| `ScatterPlot`                             | A series' `symbol` and `size`                                                         | Circles at `markerSize`; the `stacked` variant gives each series its own glyph                           |
+| `Histogram`                               | A series' `autobinx`, `opacity`, `lineWidth`; the chart's `bargap`                    | One shared bin grid (from `xbins` when stated), solid bars, a 2px fitted curve, ts-lib-viz's bar spacing |
+| `PieChart`                                | `rotation`                                                                            | The default start angle                                                                                  |
+
+`PlateMap` also draws its x-axis title under the plate rather than above it, and places its colour bar on the edge `legendConfig.position` names.
+
+### Other changes you may notice
+
+- **A chart's `height` is the whole figure,** title and legend included, as it was in 1.1.x. A chart
+  without a `height` still fills its container. A chart too short for its own title and legend keeps
+  a 48px plot and runs past its box.
+- **The kit's typeface is Inter Tight** instead of Inter. It is the narrower cut, so the same text
+  sets slightly narrower. Column widths in dense tables and filter lists can shift, so check any
+  layout you tuned to the old widths.
+- **React 18.2+ is supported** alongside React 19. Nothing changes for React 19 apps.
+- **Prefer `Chart` in new code.** The chart components (`LinePlot`, `Histogram` and the rest) keep
+  their names and props and render through `Chart`. They and the Plotly peer are planned for removal
+  in 2.0. See [Charts: one `Chart` component](#charts-one-chart-component).
 
 ## Charts: one `Chart` component
 

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from "vite
 import { ScatterPlot } from "../ScatterPlot";
 
 import type { ScatterPlotProps } from "../ScatterPlot";
+import type { VizData } from "@tetrascience-npm/ts-lib-viz/core";
 import type { Viz } from "@tetrascience-npm/ts-lib-viz/react";
 import type { Root } from "react-dom/client";
 
@@ -48,6 +49,13 @@ function lastViz(): VizProps {
   const props = vizCalls.props.at(-1);
   if (!props) throw new Error("Viz was never rendered");
   return props;
+}
+
+/** The rows of a chart draw. The kit's charts hand Viz an array of row objects. */
+function rowsOf(data: VizData): readonly Record<string, unknown>[] {
+  const isRows = (value: VizData): value is readonly Record<string, unknown>[] => Array.isArray(value);
+  if (!isRows(data)) throw new Error("Expected the chart data to be an array of rows");
+  return data;
 }
 
 beforeEach(() => {
@@ -95,7 +103,7 @@ describe("ScatterPlot rendering", () => {
     expect(lastViz().spec.height).toBeUndefined();
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper.style.width).toBe("100%");
-    expect(wrapper.style.height).toBe("");
+    expect(wrapper.firstElementChild?.className).not.toContain("absolute");
   });
 
   it("applies the x and y ranges as scale limits", async () => {
@@ -169,7 +177,7 @@ describe("ScatterPlot series handling", () => {
     });
     const { spec, data } = lastViz();
     expect(spec.layers[0].style?.size).toBe(6);
-    expect(data[0]).toEqual({ x: 1, y: 1, series: "A" });
+    expect(rowsOf(data)[0]).toEqual({ x: 1, y: 1, series: "A" });
   });
 });
 

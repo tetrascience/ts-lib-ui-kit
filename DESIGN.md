@@ -23,7 +23,7 @@
 
 ### Typography
 
-- **Font family**: Inter Variable (`@fontsource-variable/inter`), variable weight 100–900
+- **Font family**: Inter Tight (`@fontsource-variable/inter-tight`, face name `Inter Tight Variable`), variable weight 100–900. Inter Tight is the TetraScience brand typeface (Style Guide v1.0, May 2024) and the `--font-sans` of the TetraScience Design System, so product UI and brand surfaces set in the same face. The kit shipped Inter (the wider text cut) through 1.1.x; 1.2.0 switched (UXT-255). Inter Tight runs about 8–10% narrower at 11–14px, which is where column widths and truncation points move for consumers.
 - Scale follows Tailwind defaults (`text-xs` → `text-4xl`), plus a kit-added `text-2xs` (10px) for dense UI
 - No custom type scale — lean on Tailwind utilities directly
 
@@ -118,7 +118,7 @@ import {
 | `Badge`                  | Data Display       | `badge`                    | —                                                        | Stable |
 | `Carousel`               | Data Display       | `carousel`                 | —                                                        | Stable |
 | `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki, optional folding | Stable |
-| `DataTable`              | Data Display       | —                          | TanStack Table wrapper, pagination, column toggle        | In Dev |
+| `DataTable`              | Data Display       | —                          | TanStack Table v9 wrapper, pagination, column toggle     | In Dev |
 | `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
 | `JsonViewer`             | Data Display       | —                          | Foldable JSON, Tree + code views, shared `Toolbar`       | In Dev |
 | `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |
@@ -248,7 +248,7 @@ const buttonVariants = cva("inline-flex items-center justify-center rounded-md f
       outline: "border border-input bg-transparent hover:bg-accent",
       destructive: "bg-destructive text-white hover:bg-destructive/90",
       ghost: "hover:bg-accent hover:text-accent-foreground",
-      link: "text-primary underline-offset-4 hover:underline",
+      link: "text-primary underline-offset-2 hover:underline",
     },
     size: {
       xs: "h-6 px-2 text-xs",
@@ -279,6 +279,15 @@ import {
   DialogTitle,
 } from "@tetrascience-npm/tetrascience-react-ui";
 ```
+
+### Link Style
+
+There is one style for text links: primary colour and no underline at rest
+(`text-primary`), an underline with a 2px offset on hover
+(`hover:underline underline-offset-2`), and a visible focus ring on keyboard
+focus. `TDPLink` and the `link` variants of `Button` and `Badge` follow it. A link
+inside a block of body text adds `className="underline"`, because colour alone does not
+distinguish it from the surrounding text (WCAG 1.4.1).
 
 ### Accessibility Requirements
 

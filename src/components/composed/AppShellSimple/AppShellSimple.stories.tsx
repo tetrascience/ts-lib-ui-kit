@@ -12,7 +12,8 @@ import { AppShellSimple, type AppShellSimpleCrumb, type AppShellSimpleNavState }
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-import { AssistantLayout, AssistantLayoutProvider } from "@/components/composed/AssistantLayout";
+import { AssistantDockControls, AssistantLayout, AssistantLayoutProvider } from "@/components/composed/AssistantLayout";
+import { MockAssistant, MockContent } from "@/components/composed/AssistantLayout/AssistantLayout.mocks";
 import { type NavGroup } from "@/components/composed/DataAppShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -163,7 +164,9 @@ export const IconRail: Story = {
 /**
  * Nav hidden — only the top bar. The ping-pong does not wrap, so the next
  * toggle click restores the **icon rail**, and a further click the sidebar.
- * The drag handle stays on the left edge, so the nav can also be dragged open.
+ * The drag handle stays mounted (so a drag that hides the nav still gets its
+ * release), but leaves the tab order: the collapsed zone clips its focus ring,
+ * so Tab skips it and the toggle is the keyboard way back.
  */
 export const Hidden: Story = {
   args: { defaultNav: "hidden" },
@@ -173,18 +176,39 @@ export const Hidden: Story = {
     if (!(shell instanceof HTMLElement) || !(toggle instanceof HTMLElement)) {
       throw new Error("shell or nav toggle not found");
     }
+    const handle = within(canvasElement).getByRole("separator", { name: "Resize navigation" });
 
     await step("the toggle offers to expand, not collapse", async () => {
       expect(toggle).toHaveAttribute("aria-label", "Expand navigation to icons");
     });
 
-    await step("the drag handle stays reachable while hidden", async () => {
-      expect(within(canvasElement).getByRole("separator", { name: "Resize navigation" })).toBeInTheDocument();
+    await step("the drag handle stays mounted but leaves the tab order", async () => {
+      expect(handle).toBeInTheDocument();
+      expect(handle).toHaveAttribute("tabindex", "-1");
     });
 
-    await step("next click restores the icon rail", async () => {
+    await step("Tab never stops on the hidden handle", async () => {
+      // The handle's focus ring is clipped while hidden, so a Tab stop on it
+      // would be invisible (UXT-436). Collect the shell's Tab stops the way the
+      // browser decides them: its computed `tabIndex` and `inert`. Not
+      // `userEvent.tab()`, which ignores `inert` and stalls on the first inert
+      // nav button, so a walk with it never reaches the handle.
+      const tabStops = [...shell.querySelectorAll<HTMLElement>("a[href], button, [tabindex]")].filter(
+        (el) => el.tabIndex >= 0 && !el.closest("[inert]"),
+      );
+      // Sanity: the collector finds the shell's real stops.
+      expect(tabStops).toContain(toggle);
+      expect(tabStops).toContain(within(canvasElement).getByRole("link", { name: "Application name" }));
+      // Nothing in the hidden nav zone is a stop: not its inert content, and
+      // not the handle.
+      expect(tabStops.filter((el) => el.closest('[data-slot="app-shell-simple-nav"]'))).toEqual([]);
+      expect(tabStops).not.toContain(handle);
+    });
+
+    await step("next click restores the icon rail, and the handle rejoins the tab order", async () => {
       await userEvent.click(toggle);
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
   },
   parameters: {
@@ -343,9 +367,15 @@ export const ResizeWithKeyboard: Story = {
       expect(shell).toHaveAttribute("data-nav-state", "hidden");
     });
 
+    await step("hiding from the splitter leaves the tab order but keeps focus, so the arrows still work", async () => {
+      expect(handle).toHaveAttribute("tabindex", "-1");
+      expect(handle).toHaveFocus();
+    });
+
     await step("ArrowRight widens back to the icon rail", async () => {
       await userEvent.keyboard("{ArrowRight}");
       expect(shell).toHaveAttribute("data-nav-state", "rail");
+      expect(handle).toHaveAttribute("tabindex", "0");
     });
 
     await step("Home opens to labels, End hides", async () => {
@@ -611,12 +641,11 @@ const TRANSCRIPT = Array.from({ length: 40 }, (_, i) => `Message ${i + 1}`);
 /** Asserts a full-height page stays inside the shell with the footer below it. */
 async function expectBoundedPage(
   canvasElement: HTMLElement,
-  step: (name: string, fn: () => Promise<void>) => Promise<void>,
+  step: (name: string, fn: () => Promise<void>) => Promise<void> | void,
 ) {
   const main = canvasElement.querySelector('[data-slot="app-shell-simple-content"]');
   const footer = canvasElement.querySelector('[data-slot="build-info-footer"]');
   const composer = canvasElement.querySelector('[data-testid="composer"]');
-  const transcript = within(canvasElement).getByRole("group", { name: "Transcript" });
   if (!(main instanceof HTMLElement) || !(footer instanceof HTMLElement) || !(composer instanceof HTMLElement)) {
     throw new Error("content, footer or composer not found");
   }
@@ -629,10 +658,6 @@ async function expectBoundedPage(
     expect(composer.getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top + 1);
     const gap = main.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
     expect(Math.abs(gap)).toBeLessThanOrEqual(1);
-  });
-
-  await step("the transcript scrolls internally", async () => {
-    expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
   });
 }
 
@@ -660,49 +685,144 @@ export const WithBuildInfoFullHeightPage: Story = {
       </div>
     ),
   },
-  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  play: async ({ canvasElement, step }) => {
+    await expectBoundedPage(canvasElement, step);
+
+    await step("the transcript scrolls internally", async () => {
+      const transcript = within(canvasElement).getByRole("group", { name: "Transcript" });
+      expect(transcript.scrollHeight).toBeGreaterThan(transcript.clientHeight);
+    });
+  },
   parameters: {
     zephyr: { testCaseId: "SW-T5782" },
   },
 };
 
-/** `AssistantLayout` fills the shell with no marker — it's detected by its `data-slot`. */
+/**
+ * `AssistantLayout` fills the shell with no marker — it's detected by its
+ * `data-slot`. Same view as the Layout Manager stories, hosted in the shell:
+ * the dock controls sit in the top bar, so the provider wraps the shell.
+ */
 export const WithBuildInfoAssistantLayout: Story = {
   args: {
     navGroups: BUILD_INFO_NAV,
     version: "1.4.2",
     commitSha: "3f9c2a1",
+    headerActions: <AssistantDockControls />,
     children: (
-      <AssistantLayoutProvider persist={false}>
-        <AssistantLayout
-          assistantTitle="AI Assistant"
-          assistant={
-            <div className="flex h-full min-h-0 flex-col">
-              <div
-                role="group"
-                aria-label="Transcript"
-                tabIndex={0}
-                className="min-h-0 flex-1 space-y-2 overflow-auto p-3"
-              >
-                {TRANSCRIPT.map((message) => (
-                  <p key={message} className="rounded-md bg-muted/60 px-3 py-2 text-sm">
-                    {message}
-                  </p>
-                ))}
-              </div>
-              <div data-testid="composer" className="shrink-0 border-t p-3 text-sm text-muted-foreground">
-                Ask a question…
-              </div>
-            </div>
-          }
-        >
-          <div className="p-6 text-sm text-muted-foreground">Main content</div>
-        </AssistantLayout>
-      </AssistantLayoutProvider>
+      <AssistantLayout assistant={<MockAssistant />} assistantTitle="AI Assistant">
+        <MockContent />
+      </AssistantLayout>
     ),
   },
-  play: async ({ canvasElement, step }) => expectBoundedPage(canvasElement, step),
+  decorators: [
+    (Story) => (
+      <AssistantLayoutProvider defaultDock="right" persist={false}>
+        <Story />
+      </AssistantLayoutProvider>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    await expectBoundedPage(canvasElement, step);
+
+    await step("dock the assistant at the bottom, where it meets the footer", async () => {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Dock assistant bottom" }));
+    });
+    await expectBoundedPage(canvasElement, step);
+
+    await step("dock it back on the right", async () => {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Dock assistant right" }));
+    });
+  },
   parameters: {
     zephyr: { testCaseId: "SW-T5783" },
+  },
+};
+
+/**
+ * UXT-178: at a narrow width with header actions the trail truncates inside its
+ * own box. Ancestors give up width first, so the current page stays readable;
+ * under a harder squeeze every crumb stops at an ellipsis and the trail clips
+ * at its own edge. Nothing paints over the actions either way.
+ */
+export const NarrowWithHeaderActions: Story = {
+  args: {
+    // Unlabelled nav group, as in BreadcrumbNavigation: a group header pulls in
+    // the nav section label's unrelated, pre-existing low-contrast finding.
+    navGroups: [{ pages: NAV_GROUPS[0].pages }],
+    headerActions: (
+      <>
+        <Button size="sm" variant="outline">
+          Save as
+        </Button>
+        <Button size="sm">Save analysis</Button>
+      </>
+    ),
+  },
+  decorators: [
+    (Story) => (
+      <div data-testid="frame" style={{ width: 375 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement, step }) => {
+    const frame = canvasElement.querySelector<HTMLElement>('[data-testid="frame"]')!;
+    const trail = canvasElement.querySelector<HTMLElement>('[data-slot="breadcrumb"]')!;
+    const actions = canvasElement.querySelector<HTMLElement>('[data-slot="top-bar-right"]')!;
+    const crumbs = [...canvasElement.querySelectorAll<HTMLElement>('[data-slot="breadcrumb-item"]')];
+    const current = crumbs[crumbs.length - 1];
+    const width = (el: HTMLElement) => el.getBoundingClientRect().width;
+    const em = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize);
+
+    const expectTrailInsideItsBox = () => {
+      // Layout geometry ignores overflow clipping, so a crumb's visible right edge
+      // is the smaller of its own and the trail's.
+      const actionsLeft = actions.getBoundingClientRect().left;
+      const clipRight = trail.getBoundingClientRect().right;
+      expect(clipRight).toBeLessThanOrEqual(actionsLeft);
+      for (const crumb of crumbs) {
+        expect(Math.min(crumb.getBoundingClientRect().right, clipRight)).toBeLessThanOrEqual(actionsLeft);
+      }
+    };
+    const expectCurrentKeepsMostRoom = () => {
+      for (const ancestor of crumbs.slice(0, -1)) expect(width(current)).toBeGreaterThanOrEqual(width(ancestor));
+    };
+    const expectEveryCrumbKeepsAnEllipsis = () => {
+      for (const crumb of crumbs) expect(width(crumb)).toBeGreaterThanOrEqual(em(crumb) - 0.5);
+    };
+
+    await step("no crumb reaches into the header actions", expectTrailInsideItsBox);
+
+    await step("the current page keeps at least as much room as any ancestor", async () => {
+      expect(width(current)).toBeGreaterThan(em(current));
+      expectCurrentKeepsMostRoom();
+    });
+
+    await step("a squeezed crumb keeps an ellipsis instead of vanishing", expectEveryCrumbKeepsAnEllipsis);
+
+    await step("a truncated crumb keeps its full name as a tooltip", async () => {
+      for (const crumb of crumbs) {
+        const text = crumb.firstElementChild as HTMLElement;
+        if (text.scrollWidth > text.clientWidth) expect(text).toHaveAttribute("title", text.textContent);
+      }
+    });
+
+    await step("under a harder squeeze the current page degrades to an ellipsis too", async () => {
+      // Once every ancestor sits at its 1em floor the deficit lands on the
+      // current page; it must stop at the same floor and let the trail clip.
+      frame.style.width = "320px";
+      try {
+        expectEveryCrumbKeepsAnEllipsis();
+        expectCurrentKeepsMostRoom();
+        expectTrailInsideItsBox();
+      } finally {
+        // Back to the documented width before the a11y pass audits the page.
+        frame.style.width = "375px";
+      }
+    });
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5926" },
   },
 };

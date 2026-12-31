@@ -17,7 +17,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { UIMessage } from "ai";
 import type { ComponentProps } from "react";
 
-const meta: Meta = {
+/** Spy callbacks individual stories pass through `args` so they show in the Actions panel. */
+interface StoryArgs {
+  onScrollToBottom: () => void;
+}
+
+const meta: Meta<StoryArgs> = {
   title: "AI Elements/Conversation/Conversation",
   parameters: {
     layout: "fullscreen",
@@ -27,7 +32,7 @@ const meta: Meta = {
 
 export default meta;
 
-type Story = StoryObj;
+type Story = StoryObj<StoryArgs>;
 
 type StickToBottomInstance = NonNullable<ComponentProps<typeof Conversation>["instance"]>;
 
@@ -168,7 +173,7 @@ export const ScrollButtonVisible: Story = {
   args: {
     onScrollToBottom: fn(),
   },
-  render: (args) => <ScrollButtonHarness onScrollToBottom={args.onScrollToBottom as () => void} />,
+  render: (args) => <ScrollButtonHarness onScrollToBottom={args.onScrollToBottom} />,
   play: async ({ args, canvasElement, step }) => {
     const canvas = within(canvasElement);
 

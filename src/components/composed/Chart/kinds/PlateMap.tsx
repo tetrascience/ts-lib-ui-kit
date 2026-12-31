@@ -38,8 +38,6 @@ export { DEFAULT_CATEGORY_COLORS } from "@/components/charts/PlateMap/constants"
 const COLOUR_BAR_SAMPLES = 16;
 const COLOUR_BAR_THICKNESS = 16;
 const COLOUR_BAR_PLOT_RATIO = 0.8;
-/** Height the chart's headline takes above the plate. A side colour bar drops by it to start level with the wells. */
-const PLATE_HEADLINE_HEIGHT = 24;
 const COLOUR_LABEL_WIDTH = 72;
 
 interface PlateColourBarProps {
@@ -198,10 +196,17 @@ const PlateMapChart: React.FC<PlateMapProps> = ({
     columns = config.columns;
   }
 
-  // Diameter (px) of each well marker, as the Plotly layout sized it
+  // `height` is the whole chart's. VizChart takes the headline off it and reports what is left for
+  // the plate, which is the height the wells and a side colour bar are sized against. Until the
+  // first report, and for a frame after `height` changes, the plate is taken to have all of it.
+  const [drawnPlotHeight, setDrawnPlotHeight] = useState(height);
+  const plotHeight = Math.min(drawnPlotHeight, height);
+  const headlineHeight = height - plotHeight;
+
+  // Diameter (px) of each well marker. No title space is reserved here, since it is already off `plotHeight`.
   const markerSize = useMemo(
-    () => calculateMarkerSize(width, height, rows, columns, markerShape, !!title, !!yTitle),
-    [width, height, rows, columns, markerShape, title, yTitle],
+    () => calculateMarkerSize(width, plotHeight, rows, columns, markerShape, false, !!yTitle),
+    [width, plotHeight, rows, columns, markerShape, yTitle],
   );
 
   // Auto-generate layers from multi-value WellData
@@ -568,6 +573,7 @@ const PlateMapChart: React.FC<PlateMapProps> = ({
           height={height}
           keyField="wellId"
           onSelect={handleSelect}
+          onPlotHeight={setDrawnPlotHeight}
         />
       </div>
     </div>
@@ -582,9 +588,9 @@ const PlateMapChart: React.FC<PlateMapProps> = ({
       breaks={colorBreaks(zMin, zMax)}
       labels={Object.fromEntries(colorBreaks(zMin, zMax).map((value) => [String(value), colorLabel(value, valueUnit)]))}
       title={legendTitle}
-      length={barVertical ? Math.round(height * COLOUR_BAR_PLOT_RATIO) : Math.round(width * COLOUR_BAR_PLOT_RATIO)}
+      length={Math.round((barVertical ? plotHeight : width) * COLOUR_BAR_PLOT_RATIO)}
       vertical={barVertical}
-      offsetTop={barVertical && title ? PLATE_HEADLINE_HEIGHT : 0}
+      offsetTop={barVertical ? headlineHeight : 0}
     />
   ) : null;
   const legendContent = renderLegend();

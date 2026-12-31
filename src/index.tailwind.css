@@ -17,13 +17,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* inter-latin-wght-normal */
+/* inter-tight-latin-wght-normal — the brand typeface (UXT-255); latin subset only, self-hosted */
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Inter Tight Variable";
   font-style: normal;
   font-display: auto;
   font-weight: 100 900;
-  src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format("woff2-variations");
+  src: url(@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2) format("woff2-variations");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
     U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -318,7 +318,7 @@
 
 @theme static {
   --text-2xs: 0.625rem; /* 10px */
-  --font-sans: "Inter Variable", sans-serif;
+  --font-sans: "Inter Tight Variable", "Inter Tight", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
@@ -572,7 +572,13 @@
     --secondary-foreground: var(--on-secondary); /* #DADEFD */
     /* Muted — Neutral tone 5 */
     --muted: oklch(0.18 0.0102 285.33); /* #111116 */
-    --muted-foreground: oklch(0.6569 0.0162 285.95); /* #90909B */
+    /* UXT-297: lightened for contrast, the dark-theme counterpart of SW-1925.
+       Dark `--surface-bright` is *lighter* than `--surface`, so a mid-grey muted tone that
+       clears AA on the page background falls under it on every lifted surface. At the old
+       0.6569 this measured 4.14:1 on --card/--popover, 4.15 on --accent and 4.28 on
+       --secondary; at 0.70 the worst of those is 4.87:1. Guarded by the Contrast Audit
+       story in DesignTokens.stories.tsx. */
+    --muted-foreground: oklch(0.7 0.0162 285.95); /* #9D9DA8 */
     /* Accent — subtle primary tint for hover/focus (dark) */
     --accent: oklch(0.3126 0.0307 270.54); /* Dark primary tint */
     --accent-foreground: oklch(0.9152 0.0115 308.32); /* #E5E1E9 */

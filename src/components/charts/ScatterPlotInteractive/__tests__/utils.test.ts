@@ -253,6 +253,7 @@ describe("downsampleData", () => {
     const result = downsampleData(data, {
       enabled: true,
       maxPoints: 10,
+      // @ts-expect-error -- an untyped caller can pass a strategy the type does not list
       strategy: "uniform",
     });
     expect(result).toBe(data);

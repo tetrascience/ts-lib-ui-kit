@@ -81,6 +81,14 @@ Gotchas, both load-bearing for correctness:
   (the entry-key path, which Rollup — independent of the dts setting —
   canonicalizes correctly regardless of `rollupTypes`). These are
   deliberately different paths; don't try to unify them.
+- **`dts()` carries its own `exclude` and `entryRoot: "src"`.** `tsconfig.json`
+  type-checks stories and tests (UXT-105), and the plugin would otherwise take
+  its file list from there. Stories that import from `.storybook/` move the
+  plugin's inferred root to the repo root, so every declaration lands in
+  `dist/src/…` and no `"types"` path in the exports map resolves — while the
+  runtime files, and every test, are unaffected. `yarn check:types-output`
+  ([`scripts/build/audit-types-output.ts`](./scripts/build/audit-types-output.ts),
+  a step of `yarn build`) fails the build when that happens.
 - **Two categories mix file shapes.** Most `composed/` and all `charts/`
   components are directories with a barrel `index.ts` (mirrored `.d.ts`
   lands at `<Name>/index.d.ts`); most `ui/` and all `ai/`/`utils/`/`lib/`
@@ -459,6 +467,8 @@ Run the audit directly with `yarn tsx scripts/storybook-docs/audit-story-sources
 
 [`src/jest-setup.tsx`](./src/jest-setup.tsx) is a single self-registering setup file — consumers add it to Jest's `setupFiles`. On import (guarded on the module-scoped `jest` wrapper variable — it is NOT a real global, so read it as a free variable behind `typeof`) it calls `jest.mock(id, factory)` for every dep Jest's CJS runtime can't load — ESM-only packages (streamdown, shiki/@shikijs subpaths, use-stick-to-bottom, react-resizable-panels) and optional peers (plotly.js-dist, @rdkit/rdkit, @streamdown/math|mermaid) — and installs jsdom shims (ResizeObserver, matchMedia, pointer capture; verified against this repo's jsdom ^28, which implements none of them natively — these are load-bearing, not defensive). Mock registration is non-virtual when the module resolves (Jest keys it by real path) with a `{ virtual: true }` fallback when it doesn't (`import`-only exports or uninstalled peers; virtual bare-specifier mocks are keyed by the specifier and intercept globally — verified empirically against real Jest, both directions). **When adding a dependency, check whether it's ESM-only (`"type": "module"` with no `require` export condition); if a kit module imports it — statically or via the lazy loaders — add a registration there**, or Jest consumers regress to `ERR_REQUIRE_ESM`. Registrations use exact module ids (including each `@shikijs/langs/<lang>` the `CodeBlock` highlighter loads), so extending `src/lib/shiki.ts`'s language set means extending `KIT_SHIKI_LANGUAGES` there too — a test asserts they stay equal. Entry basename must not be `index` — vite-plugin-dts emits a flat `<basename>.d.ts` per entry and a second `index` clobbers the root `dist/index.d.ts`.
 
+**A dependency that cannot be stubbed is inlined instead (UXT-472).** A stub only works for something a test can do without, such as a highlighter or a chart renderer. TanStack Table v9 is ESM-only and is the engine of `DataTable`, which the root barrel reaches, so `vite.config.ts` lists it in `inlinedNames`: Rollup compiles `@tanstack/react-table` and its transitive `@tanstack/table-core` into `dist/vendor/` in both formats, tree-shaken to the features `DataTable` registers. Three things are load-bearing. `lib.fileName` rewrites `node_modules/` to `vendor/`, because npm and Yarn leave every `node_modules` directory out of a packed tarball. `copyInlinedLicenses()` ships each inlined package's licence beside its code. And the inlined packages' own dependencies must be direct `dependencies` of the kit so they stay external and resolvable (`@tanstack/react-store`, `@tanstack/store`). `@tanstack/react-table` stays in `dependencies` for its types only. `scripts/verify-jest-consumer` renders and sorts a `DataTable` with no TanStack Table package installed.
+
 **Dynamic-import gotcha (load-bearing):** several of these deps (plotly, the shiki subpaths) are reached via dynamic `import()`, not a static `import`. Rollup's CJS output keeps an external dynamic `import()` as a _native_ `import()` by default — invisible to `jest.mock`, and Jest throws `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG` the moment it's reached. `vite.config.ts`'s `output.dynamicImportInCjs: false` rewrites these to an interop-wrapped `require()` instead, which Jest _can_ mock — but that interop helper unconditionally does `namespace.default = <raw factory return>` with **no `__esModule` check**. A mock factory for one of these must return the value the consuming code expects at `.default` **directly** — `() => []`, not `() => ({ default: [] })` — or the double-wrap surfaces as a runtime `TypeError` the first time the "mocked" path is actually exercised, not at registration time. `@rdkit/rdkit` also has a supported, more accurate escape hatch for real behavioral tests: `configureRDKit({ importFactory })` (exported from `composed/MoleculeStructure`) injects a fake module directly, bypassing the dynamic import entirely — see `src/components/composed/MoleculeStructure/__tests__/rdkit-loader.test.ts` for a fuller fake to model one on.
 
 **Verification:** unit tests of `jest-setup.tsx`'s exported helpers (`src/__tests__/jest-setup.test.tsx`) run under Vitest against fake APIs — they can't exercise Jest's actual module system, Rollup's real interop output, or the `jest`-wrapper-variable self-activation path. [`scripts/verify-jest-consumer/`](./scripts/verify-jest-consumer) is a real-Jest (not Vitest) project that packs the kit and renders `CodeBlock`/chart/`MoleculeStructure` through the actual compiled dist and the shipped `jest-setup` — this is what would have caught the dynamic-import and interop-shape bugs above. It runs on every CI build (`.github/workflows/ci.yml`'s "Verify Jest consumer support" step) unconditionally rather than path-gated on `src/jest-setup.tsx`/`vite.config.ts` — a change to a _mocked source file_ itself (e.g. `src/lib/shiki.ts`, `src/components/charts/plotly-loader.ts`) can just as easily break what needs mocking, and the check is cheap enough (well under a minute) that gating it isn't worth the blind spot. Run `yarn verify:jest-consumer` locally too before a release or when iterating on this file, for a faster feedback loop than waiting on CI.
@@ -494,10 +504,13 @@ Process: [CONTRIBUTING.md › Release Process](./CONTRIBUTING.md#release-process
   shared publish workflow rejects a tag that doesn't match `package.json`.
 - **Betas and alphas are named for the next release.** The reusable `next-version.yml` runs
   `scripts/release/next-version.ts` — semantic-release's own commit analyzer with `release.config.js`'s
-  options and `tagFormat` — and each publish workflow (`publish-public.yml`, `publish-merge.yml`,
-  `publish-pr.yml`) writes the result into `package.json` through the shared workflow's
-  `pre_install_command`. A new caller of the shared publish workflow needs the same two steps. Keep
-  the two in step: a change to the analyzer config changes both.
+  options and `tagFormat`. Betas (`publish-public.yml`, `publish-merge.yml`) take
+  `--prerelease beta`'s `X.Y.Z-beta.N` — N counts merges since the next version last changed, so it
+  restarts at 1 per version — and pass it to the shared workflow's `prerelease_version` input
+  (ts-ci-cd-lib), which publishes it verbatim. PR alphas (`publish-pr.yml`) write the plain version
+  through `pre_install_command` and keep the shared `-alpha.<run>.<attempt>` suffix, since open PRs
+  share a next version. A new caller of the shared publish workflow needs the same steps. Keep the
+  two in step: a change to the analyzer config changes both.
 - **Alphas are opt-in** via the `alpha` PR label (`publish-pr.yml`).
 - **Storybook's version badge shows the npm build it was built with.** On the production deploy
   (ui-toolkit.tetrascience.com, built from `main`), the Introduction page asks the npm registry for

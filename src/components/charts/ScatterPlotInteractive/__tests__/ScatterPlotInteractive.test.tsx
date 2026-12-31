@@ -6,7 +6,7 @@ import { COLORS, DEFAULT_COLOR_SCALE, DEFAULT_MARKER_SIZE } from "../constants";
 import { ScatterPlotInteractive } from "../ScatterPlotInteractive";
 
 import type { ScatterPlotInteractiveProps, ScatterPoint, SelectionMode } from "../types";
-import type { Brushed, Selected } from "@tetrascience-npm/ts-lib-viz/core";
+import type { Brushed, Selected, VizData } from "@tetrascience-npm/ts-lib-viz/core";
 import type { Viz } from "@tetrascience-npm/ts-lib-viz/react";
 import type { Root } from "react-dom/client";
 
@@ -63,6 +63,13 @@ function lastViz(): VizProps {
   const props = vizCalls.props.at(-1);
   if (!props) throw new Error("Viz was never rendered");
   return props;
+}
+
+/** The rows of a chart draw. The kit's charts hand Viz an array of row objects. */
+function rowsOf(data: VizData): readonly Record<string, unknown>[] {
+  const isRows = (value: VizData): value is readonly Record<string, unknown>[] => Array.isArray(value);
+  if (!isRows(data)) throw new Error("Expected the chart data to be an array of rows");
+  return data;
 }
 
 type Modifiers = Partial<{ shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }>;
@@ -162,13 +169,13 @@ describe("ScatterPlotInteractive rendering", () => {
 
   it("writes tooltip fields into the chart rows, reading metadata by name", async () => {
     await render({ data, tooltip: { fields: ["group", "v"] } });
-    expect(lastViz().data[0]).toMatchObject({ key: "a", group: "g1", v: 0 });
-    expect(lastViz().data[1]).toMatchObject({ key: "b", group: "g2", v: 5 });
+    expect(rowsOf(lastViz().data)[0]).toMatchObject({ key: "a", group: "g1", v: 0 });
+    expect(rowsOf(lastViz().data)[1]).toMatchObject({ key: "b", group: "g2", v: 5 });
   });
 
   it("does not let a tooltip field overwrite a chart column", async () => {
     await render({ data, tooltip: { fields: ["x", "label"] } });
-    expect(lastViz().data[1]).toMatchObject({ key: "b", x: 2, label: "b" });
+    expect(rowsOf(lastViz().data)[1]).toMatchObject({ key: "b", x: 2, label: "b" });
   });
 
   it("uses the tooltip fields, defaulting to the label", async () => {
@@ -407,7 +414,7 @@ describe("continuous color mapping", () => {
     await render({ data, colorMapping: { type: "continuous", field: "v" } });
 
     const { spec, data: rows } = lastViz();
-    expect(rows.map((row) => row.color)).toEqual([0, 5, 10]);
+    expect(rowsOf(rows).map((row) => row.color)).toEqual([0, 5, 10]);
     expect(spec.scales?.color).toMatchObject({ title: "v", limits: [0, 10] });
   });
 
@@ -425,7 +432,7 @@ describe("continuous color mapping", () => {
       { id: 2, x: 1, y: 1, metadata: { v: "bad" } },
     ];
     await render({ data: mixed, colorMapping: { type: "continuous", field: "v" } });
-    expect(lastViz().data.map((row) => row.color)).toEqual([4, NaN]);
+    expect(rowsOf(lastViz().data).map((row) => row.color)).toEqual([4, NaN]);
   });
 
   it("colors categories with the categorical palette in order", async () => {
@@ -450,7 +457,7 @@ describe("continuous color mapping", () => {
       colorMapping: { type: "categorical", field: "group", categoryColors: { A: "#aa0000", B: "#0000bb" } },
     });
     // Levels in first-seen order: A, "", "7", B.
-    expect(lastViz().data.map((row) => row.color)).toEqual(["A", "", "7", "B"]);
+    expect(rowsOf(lastViz().data).map((row) => row.color)).toEqual(["A", "", "7", "B"]);
     expect(lastViz().palettes?.categorical(0)).toBe("#aa0000");
     expect(lastViz().palettes?.categorical(3)).toBe("#0000bb");
   });
@@ -484,7 +491,7 @@ describe("continuous color mapping", () => {
       data: [{ id: "a", x: 1, y: 2, metadata: { nested: { k: 1 }, flag: true } }],
       tooltip: { fields: ["nested", "flag", "missing"] },
     });
-    expect(lastViz().data[0]).toMatchObject({ nested: "[object Object]", flag: true, missing: null });
+    expect(rowsOf(lastViz().data)[0]).toMatchObject({ nested: "[object Object]", flag: true, missing: null });
   });
 });
 

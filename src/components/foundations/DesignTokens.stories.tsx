@@ -1,10 +1,11 @@
+// Design-system documentation stories: kept out of Zephyr on purpose; the sync skips this folder (UXT-455).
+
 import { Check, Copy, Info } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { expect } from "storybook/test";
 
-import { cn } from "../lib/utils";
-
-import { Alert, AlertDescription } from "./ui/alert";
+import { cn } from "../../lib/utils";
+import { Alert, AlertDescription } from "../ui/alert";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
@@ -452,7 +453,6 @@ export const Overview: Story = {
   parameters: {
     // Full-page foundations showcase — a code snippet is meaningless here.
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "SW-T1467" },
   },
 };
 
@@ -608,7 +608,6 @@ export const ContrastAudit: Story = {
   render: () => <ContrastAuditTable />,
   parameters: {
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "SW-T5915" },
   },
   play: async () => {
     const root = document.documentElement;

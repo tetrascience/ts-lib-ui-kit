@@ -9,6 +9,7 @@ import {
   parseStoryFile,
   parsePlayFunctionSteps,
   detectStoryPattern,
+  filterZephyrExcludedStories,
   extractNameFromStory,
   extractZephyrIdsFromParameters,
   findDuplicateZephyrIds,
@@ -288,6 +289,37 @@ export const Primary: Story = {
       const steps = parsePlayFunctionSteps(decl!);
       expect(steps).toHaveLength(1);
       expect(steps[0].description).toBe("Single quoted step");
+    });
+  });
+
+  describe("filterZephyrExcludedStories", () => {
+    const storyContent = (parameters: string) => `import type { StoryObj } from "@storybook/react";
+
+export default { title: "Foundations/Spacing" };
+type Story = StoryObj;
+
+export const Overview: Story = { ${parameters} };`;
+
+    it("should drop stories under an excluded folder and keep the rest", () => {
+      const stories = [
+        ...parseStoryFile("/repo/src/components/foundations/Spacing.stories.tsx", storyContent("")),
+        ...parseStoryFile("/repo/src/components/ui/button.stories.tsx", storyContent("")),
+      ];
+
+      const result = filterZephyrExcludedStories(stories, "/repo");
+
+      expect(result.map((story) => story.filePath)).toEqual(["/repo/src/components/ui/button.stories.tsx"]);
+    });
+
+    it("should fail, naming the story, when an excluded story carries a testCaseId", () => {
+      const stories = parseStoryFile(
+        "/repo/src/components/foundations/Spacing.stories.tsx",
+        storyContent('parameters: { zephyr: { testCaseId: "SW-T1470" } }'),
+      );
+
+      expect(() => filterZephyrExcludedStories(stories, "/repo")).toThrow(
+        /src\/components\/foundations\/Spacing\.stories\.tsx - Overview \(SW-T1470\)/,
+      );
     });
   });
 

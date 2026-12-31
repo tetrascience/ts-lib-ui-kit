@@ -5,6 +5,15 @@ import { Node, Project, type VariableDeclaration } from "ts-morph";
 
 export type ZephyrMapping = Record<string, string[]>;
 
+// Folders the Zephyr sync and reporter skip (UXT-455). They hold static design-system documentation
+// stories; a story with behaviour to validate does not belong there.
+export const ZEPHYR_EXCLUDED_DIRS = ["src/components/foundations"];
+
+export function isZephyrExcluded(filePath: string, cwd = process.cwd()): boolean {
+  const relativePath = (path.isAbsolute(filePath) ? path.relative(cwd, filePath) : filePath).split(path.sep).join("/");
+  return ZEPHYR_EXCLUDED_DIRS.some((dir) => relativePath === dir || relativePath.startsWith(`${dir}/`));
+}
+
 type CSF2ExportInfo = { storyName?: string; zephyrIds?: string[] };
 
 function exportNameToTestName(exportName: string): string {

@@ -17,6 +17,8 @@ import path from "path";
 
 import { Project, Node } from "ts-morph";
 
+import { isZephyrExcluded } from "./storybook-zephyr-mapping";
+
 import type { ZephyrClient } from "ts-lib-zephyr-nodejs";
 import type { VariableDeclaration } from "ts-morph";
 
@@ -118,7 +120,7 @@ function generateFolderMapping(): { [key: string]: string } {
 
   const entries = fs.readdirSync(componentsDir, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() && !isZephyrExcluded(path.join(componentsDir, entry.name))) {
       // Convert directory name to title case for Zephyr folder name
       // e.g., "atoms" -> "Atoms", "molecules" -> "Molecules"
       mapping[entry.name] = entry.name.charAt(0).toUpperCase() + entry.name.slice(1);
@@ -475,6 +477,23 @@ export function findDuplicateZephyrIds(stories: StoryCase[]): DuplicateZephyrId[
         componentName,
       })),
     }));
+}
+
+/** Drops stories under a Zephyr-excluded folder; throws if one of them still carries a testCaseId */
+export function filterZephyrExcludedStories(stories: StoryCase[], cwd = process.cwd()): StoryCase[] {
+  const excluded = stories.filter((story) => isZephyrExcluded(story.filePath, cwd));
+  const withIds = excluded.filter((story) => story.hasZephyrId);
+
+  if (withIds.length > 0) {
+    const names = withIds.map(
+      (story) => `  - ${path.relative(cwd, story.filePath)} - ${story.exportName} (${story.existingId})`,
+    );
+    throw new Error(
+      `Stories in a folder the Zephyr sync skips must not carry a testCaseId. Remove it, or move the story to its component folder:\n${names.join("\n")}`,
+    );
+  }
+
+  return stories.filter((story) => !excluded.includes(story));
 }
 
 export function normalizeZephyrObjective(objective: string | null | undefined): string {
@@ -935,12 +954,13 @@ async function main(): Promise<void> {
   const storyFiles = findStoryFiles(srcDir);
   console.log(`[INFO] Found ${storyFiles.length} story file(s)\n`);
 
-  const allStories: StoryCase[] = [];
+  const parsedStories: StoryCase[] = [];
   for (const file of storyFiles) {
     const content = fs.readFileSync(file, "utf-8");
     const stories = parseStoryFile(file, content);
-    allStories.push(...stories);
+    parsedStories.push(...stories);
   }
+  const allStories = filterZephyrExcludedStories(parsedStories);
 
   const duplicateZephyrIds = findDuplicateZephyrIds(allStories);
   if (duplicateZephyrIds.length > 0) {

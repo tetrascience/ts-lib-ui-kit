@@ -1,4 +1,6 @@
-import { Badge } from "./ui/badge";
+// Design-system documentation stories: kept out of Zephyr on purpose; the sync skips this folder (UXT-455).
+
+import { Badge } from "../ui/badge";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
@@ -204,6 +206,5 @@ export const Overview: Story = {
   parameters: {
     // Full-page foundations showcase — a code snippet is meaningless here.
     docs: { canvas: { sourceState: "none" } },
-    zephyr: { testCaseId: "SW-T1471" },
   },
 };

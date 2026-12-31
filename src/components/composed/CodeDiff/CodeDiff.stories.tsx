@@ -371,6 +371,9 @@ export const ToolbarFloatingScrolled: Story = {
     const toolbar = within(viewer).getByRole("toolbar");
     expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5992" },
+  },
 };
 
 /** `toolbar="attached"`: a strip above the diff, for a viewer beside a `CodeBlock`, so the two headers match. */
@@ -384,6 +387,9 @@ export const ToolbarAttached: Story = {
     const row = viewer.querySelector('[data-slot="code-diff-row"]');
     expect(row?.getBoundingClientRect().top).toBe(toolbar.getBoundingClientRect().bottom);
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5994" },
+  },
 };
 
 /** Without `filename` or `actions` there is no toolbar. */
@@ -395,6 +401,9 @@ export const WithoutToolbar: Story = {
     expect(within(viewer).queryByRole("toolbar")).not.toBeInTheDocument();
     const row = viewer.querySelector('[data-slot="code-diff-row"]');
     expect(row?.getBoundingClientRect().top).toBe(viewer.getBoundingClientRect().top + 1);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5995" },
   },
 };
 

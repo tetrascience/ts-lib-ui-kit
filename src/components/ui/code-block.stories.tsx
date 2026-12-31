@@ -165,6 +165,9 @@ export const Foldable: Story = {
       await expect(numbers(python).slice(0, 2)).toEqual(["1", "6"]);
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6010" },
+  },
 };
 
 export const WithHeader: Story = {

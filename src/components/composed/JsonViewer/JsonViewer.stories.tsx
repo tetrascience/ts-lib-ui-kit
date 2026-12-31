@@ -77,6 +77,9 @@ export const TreeView: Story = {
       );
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5993" },
+  },
 };
 
 /** Option A: the pretty-printed source in a foldable `CodeBlock`, with line numbers. */
@@ -110,6 +113,9 @@ export const CodeView: Story = {
       await expect(canvas.getByRole("treeitem", { name: /^source/ })).toHaveAttribute("aria-expanded", "true");
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5996" },
+  },
 };
 
 /** The document scrolls under the glass in both views, and a match that is stepped to lands below it. */
@@ -138,6 +144,9 @@ export const ToolbarFloatingScrolled: Story = {
     await expect(line).toBeDefined();
     await expect(lineTop(line ?? null)).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T5998" },
+  },
 };
 
 /** `toolbar="attached"`: a strip above the document, for a viewer beside a `CodeBlock`, so the two headers match. */
@@ -148,6 +157,9 @@ export const ToolbarAttached: Story = {
     const body = canvasElement.querySelector("[data-slot=json-viewer-body]");
     await expect(getComputedStyle(toolbar).position).toBe("static");
     await expect(body?.getBoundingClientRect().top).toBe(toolbar.getBoundingClientRect().bottom);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6000" },
   },
 };
 
@@ -164,11 +176,17 @@ export const NarrowContainer: Story = {
     const next = canvas.getByRole("button", { name: "Next match" });
     await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(viewSwitch.getBoundingClientRect().left);
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6002" },
+  },
 };
 
 /** Both renderings of the same document, for comparison. */
 export const SideBySide: Story = {
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6003" },
+    layout: "fullscreen",
+  },
   render: () => (
     <div className="grid gap-4 p-4 lg:grid-cols-2">
       <JsonViewer value={activityLogEvent} defaultView="tree" hideViewSwitch className="h-[34rem]" />
@@ -210,6 +228,9 @@ export const Search: Story = {
       await expect(canvasElement.querySelector("[data-slot=json-viewer-match-count]")).toHaveTextContent("No results");
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6005" },
+  },
 };
 
 /**
@@ -238,6 +259,9 @@ export const LargeDocument: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "Expand all" }));
       await expect(canvas.getByRole("status")).toHaveTextContent("Large document: expanded to depth 2");
     });
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6007" },
   },
 };
 
@@ -312,6 +336,9 @@ export const CopyActions: Story = {
       restoreClipboard();
     }
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6008" },
+  },
 };
 
 /** A new `value` starts from a clean slate: default expansion, no selection, no search. */
@@ -347,5 +374,8 @@ export const ChangingDocument: Story = {
       await expect(canvas.getByRole("searchbox", { name: "Search JSON" })).toHaveValue("");
       await expect(canvasElement.querySelector("[data-slot=json-viewer-path]")).toBeNull();
     });
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6009" },
   },
 };

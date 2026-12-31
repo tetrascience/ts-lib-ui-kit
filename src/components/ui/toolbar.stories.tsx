@@ -161,6 +161,9 @@ export const Floating: Story = {
       button("Find").blur();
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6011" },
+  },
 };
 
 export const Attached: Story = {
@@ -171,6 +174,9 @@ export const Attached: Story = {
     expect(body.getBoundingClientRect().top).toBe(toolbar.getBoundingClientRect().bottom);
     expect(lines[0].getBoundingClientRect().top).toBe(body.getBoundingClientRect().top);
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6012" },
+  },
 };
 
 export const Compact: Story = {
@@ -179,6 +185,9 @@ export const Compact: Story = {
     const { toolbar, lines } = parts(canvasElement);
     expect(toolbar.getBoundingClientRect().height).toBe(28);
     expect(lines[0].getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6013" },
   },
 };
 
@@ -201,6 +210,9 @@ export const WithSecondRow: Story = {
       await waitFor(() => expect(toolbar.getBoundingClientRect().height).toBe(72));
     });
   },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6014" },
+  },
 };
 
 /** Lines pass under the glass. */
@@ -209,5 +221,8 @@ export const Scrolled: Story = {
     const { body } = parts(canvasElement);
     body.scrollTop = 130;
     await waitFor(() => expect(body.scrollTop).toBe(130));
+  },
+  parameters: {
+    zephyr: { testCaseId: "SW-T6015" },
   },
 };

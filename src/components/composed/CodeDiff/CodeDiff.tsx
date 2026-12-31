@@ -24,7 +24,16 @@ import { classesOf, highlightDiff, lineKindOf } from "./highlight-diff";
 
 import type { CodeDiffMode, DiffFold, DiffRow, FoldReveal, TextDiff } from "./diff-model";
 import type { DiffLineNode, HighlightedDiff } from "./highlight-diff";
+import type { ToolbarVariant } from "@/components/ui/toolbar";
 
+import {
+  Toolbar,
+  ToolbarActions,
+  ToolbarMain,
+  ToolbarSummary,
+  ToolbarTitle,
+  toolbarBodyVars,
+} from "@/components/ui/toolbar";
 import { withRef } from "@/lib/react18-compat";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +69,20 @@ export interface CodeDiffProps extends Omit<React.ComponentProps<"div">, "childr
    * shows no change.
    */
   ignoreTrimWhitespace?: boolean;
+  /** Name of the file or document, at the start of the toolbar. */
+  filename?: React.ReactNode;
+  /** Your own controls at the end of the toolbar: `icon-sm` ghost buttons fit it. */
+  actions?: React.ReactNode;
+  /**
+   * Where the toolbar sits, once `filename` or `actions` gives it something to
+   * show: `floating` is a glass card the diff scrolls under, `attached` a strip
+   * above it, for a diff beside a `CodeBlock`.
+   */
+  toolbar?: ToolbarVariant;
+  /** Accessible name of the toolbar. Defaults to `filename` when that is text. */
+  toolbarLabel?: string;
+  /** The toolbar's summary of the diff, given how many lines it adds and removes. */
+  changeSummaryLabel?: (addedLineCount: number, removedLineCount: number) => string;
   /** Screen-reader heading of the columns holding the `original` text and its line numbers. */
   originalLabel?: string;
   /** Screen-reader heading of the columns holding the `modified` text and its line numbers. */
@@ -331,6 +354,9 @@ function drawnLine(content: DiffContent, side: DiffSideName, index: number | und
   return { side, lineNumber: index + 1, kind: lineKindOf(node), text: content.diff[side].lines[index], node };
 }
 
+/** Keeps the first line, and any line focused or scrolled to, clear of a floating toolbar. */
+const BELOW_TOOLBAR = "scroll-pt-(--toolbar-scroll-pad) pt-(--toolbar-body-pad)";
+
 const isFold = (row: DiffRow | DiffFold): row is DiffFold => "hidden" in row;
 
 // A line takes focus only when the fold above it has just opened (see `useFoldFocus`).
@@ -345,6 +371,9 @@ function foldPosition(index: number, rowCount: number): "top" | "middle" | "bott
 }
 
 const defaultExpandUnchangedLabel = (hiddenLineCount: number) => `Show ${hiddenLineCount} unchanged lines`;
+
+const defaultChangeSummaryLabel = (addedLineCount: number, removedLineCount: number) =>
+  `${addedLineCount} added, ${removedLineCount} removed`;
 
 const NO_REVEALS: Readonly<Record<string, FoldReveal>> = {};
 
@@ -379,6 +408,37 @@ function useIsScrollable(isMounted: boolean) {
     return () => observer.disconnect();
   }, [isMounted]);
   return [scrollerRef, isScrollable] as const;
+}
+
+interface DiffToolbarProps {
+  filename: React.ReactNode;
+  actions: React.ReactNode;
+  variant: ToolbarVariant;
+  label: string | undefined;
+  /** The diff to sum up, once it is worked out for the current texts. */
+  diff: TextDiff | undefined;
+  changeSummaryLabel: (addedLineCount: number, removedLineCount: number) => string;
+}
+
+/** The viewer's header: the file, what the diff amounts to, and the consumer's controls. */
+function DiffToolbar({ filename, actions, variant, label, diff, changeSummaryLabel }: DiffToolbarProps) {
+  return (
+    <Toolbar
+      data-slot="code-diff-toolbar"
+      variant={variant}
+      aria-label={label ?? (typeof filename === "string" ? filename : "Diff")}
+    >
+      <ToolbarMain>
+        {filename != null && <ToolbarTitle>{filename}</ToolbarTitle>}
+        {diff && (
+          <ToolbarSummary>
+            {changeSummaryLabel(diff.modified.changedLines.length, diff.original.changedLines.length)}
+          </ToolbarSummary>
+        )}
+        {actions != null && <ToolbarActions>{actions}</ToolbarActions>}
+      </ToolbarMain>
+    </Toolbar>
+  );
 }
 
 /** A column heading that only assistive technology reads. */
@@ -725,6 +785,9 @@ function DiffTable({
  * mode and token overrides on any ancestor therefore apply without JavaScript,
  * and each viewer on a page can be themed on its own.
  *
+ * `filename` or `actions` adds the kit's shared toolbar, which also counts the
+ * changed lines. By default it floats over the diff, which scrolls under it.
+ *
  * `renderLineActions`, `renderLineEndActions` and `renderLineAnnotation` put
  * your own components on a line: controls in its gutter and at its right-hand
  * end, and content in a row beneath it. The viewer
@@ -749,6 +812,11 @@ function CodeDiff({
   wordWrap = false,
   collapseUnchanged = false,
   ignoreTrimWhitespace = false,
+  filename,
+  actions,
+  toolbar = "floating",
+  toolbarLabel,
+  changeSummaryLabel = defaultChangeSummaryLabel,
   originalLabel = "Original",
   modifiedLabel = "Modified",
   loadingLabel = "Loading diff…",
@@ -806,23 +874,37 @@ function CodeDiff({
   // `group`, not `region`: `region` is a landmark, and two viewers on a page would share its name.
   const scrollRegionProps = isScrollable ? { tabIndex: 0, role: "group", "aria-label": scrollRegionLabel } : undefined;
 
+  const hasToolbar = filename != null || actions != null;
+
   return (
     <div
       data-slot="code-diff"
+      data-toolbar={hasToolbar ? toolbar : undefined}
       data-mode={mode}
       data-state={isCurrent ? "ready" : "loading"}
       data-coarse={content?.diff.coarse ? "" : undefined}
       aria-busy={!isCurrent}
-      className={cn("flex flex-col overflow-hidden rounded-lg border bg-card text-sm", className)}
-      style={{ maxHeight, ...style }}
+      className={cn("relative flex flex-col overflow-hidden rounded-lg border bg-card text-sm", className)}
+      style={{ ...(hasToolbar && toolbarBodyVars({ variant: toolbar })), maxHeight, ...style }}
       {...props}
     >
+      {hasToolbar && (
+        <DiffToolbar
+          filename={filename}
+          actions={actions}
+          variant={toolbar}
+          label={toolbarLabel}
+          diff={isCurrent ? content.diff : undefined}
+          changeSummaryLabel={changeSummaryLabel}
+        />
+      )}
       {content ? (
         <div
           ref={scrollerRef}
           data-slot="code-diff-scroller"
           className={cn(
             "relative min-h-0 flex-1 overflow-auto",
+            hasToolbar && BELOW_TOOLBAR,
             !isCurrent && "opacity-60",
             isScrollable && "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           )}
@@ -845,7 +927,9 @@ function CodeDiff({
           />
         </div>
       ) : (
-        <div className="flex items-center justify-center px-3 py-6 text-muted-foreground">{loadingLabel}</div>
+        <div className={cn(hasToolbar && BELOW_TOOLBAR)}>
+          <div className="flex items-center justify-center px-3 py-6 text-muted-foreground">{loadingLabel}</div>
+        </div>
       )}
     </div>
   );

@@ -568,8 +568,8 @@ highlighted by the same lazy Shiki highlighter `CodeBlock` uses.
 | `diffStyles` (color variables) | Override the `--diff-added*` / `--diff-removed*` tokens (DESIGN.md §2)                          |
 | `leftTitle` / `rightTitle`     | Render your own headings; `originalLabel` / `modifiedLabel` name the columns for assistive tech |
 
-New with the kit's viewer: syntax highlighting (`language`), `wordWrap`, `ignoreTrimWhitespace`, and
-three render props for your own components on a line: `renderLineActions` (gutter controls, such as an
+New with the kit's viewer: syntax highlighting (`language`), `wordWrap`, `ignoreTrimWhitespace`, a toolbar
+(`filename`, `actions`) that floats over the diff unless `toolbar="attached"`, and three render props for your own components on a line: `renderLineActions` (gutter controls, such as an
 "add comment" button), `renderLineEndActions` (controls after the line's code, such as a menu) and
 `renderLineAnnotation` (content in a row beneath the line, such as a comment thread).
 

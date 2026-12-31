@@ -63,6 +63,31 @@ describe("CodeDiff", () => {
     expect(viewer()?.textContent).toBe("Chargement…");
   });
 
+  it("shows a toolbar only when it has a filename or actions, with translatable strings", async () => {
+    await render(<CodeDiff original="a" modified="b" />);
+    expect(container.querySelector('[role="toolbar"]')).toBeNull();
+
+    await render(
+      <CodeDiff
+        original={"a\nb"}
+        modified={"a\nc\nd"}
+        filename={<b>notes.txt</b>}
+        toolbarLabel="Barre d'outils"
+        changeSummaryLabel={(added, removed) => `${added} ajoutées, ${removed} supprimées`}
+      />,
+    );
+    const toolbar = container.querySelector('[role="toolbar"]');
+    expect(toolbar?.getAttribute("aria-label")).toBe("Barre d'outils");
+    expect(toolbar?.getAttribute("data-variant")).toBe("floating");
+    expect(toolbar?.textContent).toBe("notes.txt·2 ajoutées, 1 supprimées");
+  });
+
+  it("does not sum up a diff it is still working out", async () => {
+    vi.mocked(getCodeBlockHighlighter).mockReturnValue(new Promise(() => {}));
+    await render(<CodeDiff original="a" modified="b" filename="notes.txt" loadingLabel="Loading" />);
+    expect(container.querySelector('[role="toolbar"]')?.textContent).toBe("notes.txt");
+  });
+
   it("falls back to a plain-text diff, with markers, when Shiki cannot highlight", async () => {
     await render(<CodeDiff original={"a\nb"} modified={"a\nc\nd"} originalLabel="Avant" modifiedLabel="Après" />);
 

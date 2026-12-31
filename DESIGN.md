@@ -139,7 +139,7 @@ import {
 | `Badge`                  | Data Display       | `badge`                    | —                                                        | Stable |
 | `Carousel`               | Data Display       | `carousel`                 | —                                                        | Stable |
 | `CodeBlock`              | Data Display       | —                          | Read-only highlighted code, slim Shiki highlighter       | Stable |
-| `CodeDiff`               | Data Display       | —                          | Read-only text diff (split / unified), Shiki-highlighted | Beta   |
+| `CodeDiff`               | Data Display       | —                          | Read-only text diff (split / unified), shared `Toolbar`  | Beta   |
 | `DataTable`              | Data Display       | —                          | TanStack Table v9 wrapper, pagination, column toggle     | In Dev |
 | `Item`                   | Data Display       | —                          | Generic list/menu item                                   | Stable |
 | `Kbd`                    | Data Display       | —                          | Keyboard shortcut indicator                              | Stable |

@@ -1,4 +1,4 @@
-import { ChevronDownIcon, CopyIcon, LinkIcon, MessageSquareIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, CopyIcon, DownloadIcon, LinkIcon, MessageSquareIcon, PlusIcon } from "lucide-react";
 import * as React from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
@@ -63,6 +63,17 @@ const LONG_MODIFIED = longText({
   60: "sample_60 = read_well(60, gain=2.0)",
 });
 
+const TOOLBAR_ACTIONS = (
+  <>
+    <Button aria-label="Copy new version" size="icon-sm" variant="ghost">
+      <CopyIcon className="size-3.5" />
+    </Button>
+    <Button aria-label="Download" size="icon-sm" variant="ghost">
+      <DownloadIcon className="size-3.5" />
+    </Button>
+  </>
+);
+
 const meta: Meta<typeof CodeDiff> = {
   title: "Components/Data Display/Code Diff",
   component: CodeDiff,
@@ -74,8 +85,14 @@ const meta: Meta<typeof CodeDiff> = {
     original: ORIGINAL,
     modified: MODIFIED,
     language: "json",
+    filename: "protocol.json",
+    actions: TOOLBAR_ACTIONS,
   },
   argTypes: {
+    toolbar: { control: { type: "inline-radio" }, options: ["floating", "attached"] },
+    filename: { control: "text" },
+    actions: { control: false },
+    changeSummaryLabel: { control: false },
     mode: { control: { type: "inline-radio" }, options: ["split", "unified"] },
     language: { control: { type: "select" }, options: ["plaintext", "json", "python", "javascript", "markdown"] },
     expandUnchangedLabel: { control: false },
@@ -152,6 +169,14 @@ export const Default: Story = {
       expect(scroller).not.toHaveAttribute("tabindex");
     });
 
+    await step("Sums the diff up in a toolbar that floats clear of the first line", async () => {
+      const toolbar = within(viewer).getByRole("toolbar", { name: "protocol.json" });
+      expect(toolbar).toHaveAttribute("data-variant", "floating");
+      expect(toolbar).toHaveTextContent("5 added, 5 removed");
+      const row = viewer.querySelector('[data-slot="code-diff-row"]');
+      expect(row?.getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+    });
+
     await step("Marks changes with + / - signs, not colour alone", async () => {
       expect(markers(viewer)).toContain("+");
       expect(markers(viewer)).toContain("-");
@@ -196,6 +221,7 @@ export const CollapseUnchanged: Story = {
     original: LONG_ORIGINAL,
     modified: LONG_MODIFIED,
     language: "python",
+    filename: "read_plate.py",
     collapseUnchanged: true,
   },
   play: async ({ canvasElement }) => {
@@ -288,6 +314,7 @@ export const IndentationChange: Story = {
     original: INDENTED_ORIGINAL,
     modified: INDENTED_MODIFIED,
     language: "python",
+    filename: "archive.py",
   },
   play: async ({ canvasElement }) => {
     const viewer = getViewer(canvasElement);
@@ -310,6 +337,7 @@ export const MaxHeight: Story = {
     original: LONG_ORIGINAL,
     modified: LONG_MODIFIED,
     language: "python",
+    filename: "read_plate.py",
     maxHeight: 240,
   },
   play: async ({ canvasElement }) => {
@@ -327,11 +355,55 @@ export const MaxHeight: Story = {
   },
 };
 
+/** The diff scrolls under the glass, and a line focused or scrolled to lands below it. */
+export const ToolbarFloatingScrolled: Story = {
+  args: {
+    ...MaxHeight.args,
+  },
+  play: async ({ canvasElement }) => {
+    const viewer = getViewer(canvasElement);
+    await waitForDiff(viewer);
+    const scroller = viewer.querySelector('[data-slot="code-diff-scroller"]');
+    if (!scroller) throw new Error("scroller not found");
+    const row = viewer.querySelectorAll('[data-slot="code-diff-row"]')[18];
+    scroller.scrollTop = scroller.scrollHeight;
+    row.scrollIntoView({ block: "nearest" });
+    const toolbar = within(viewer).getByRole("toolbar");
+    expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(toolbar.getBoundingClientRect().bottom);
+  },
+};
+
+/** `toolbar="attached"`: a strip above the diff, for a viewer beside a `CodeBlock`, so the two headers match. */
+export const ToolbarAttached: Story = {
+  args: { toolbar: "attached" },
+  play: async ({ canvasElement }) => {
+    const viewer = getViewer(canvasElement);
+    await waitForDiff(viewer);
+    const toolbar = within(viewer).getByRole("toolbar", { name: "protocol.json" });
+    expect(getComputedStyle(toolbar).position).toBe("static");
+    const row = viewer.querySelector('[data-slot="code-diff-row"]');
+    expect(row?.getBoundingClientRect().top).toBe(toolbar.getBoundingClientRect().bottom);
+  },
+};
+
+/** Without `filename` or `actions` there is no toolbar. */
+export const WithoutToolbar: Story = {
+  args: { filename: undefined, actions: undefined },
+  play: async ({ canvasElement }) => {
+    const viewer = getViewer(canvasElement);
+    await waitForDiff(viewer);
+    expect(within(viewer).queryByRole("toolbar")).not.toBeInTheDocument();
+    const row = viewer.querySelector('[data-slot="code-diff-row"]');
+    expect(row?.getBoundingClientRect().top).toBe(viewer.getBoundingClientRect().top + 1);
+  },
+};
+
 export const WordWrapWithoutLineNumbers: Story = {
   args: {
     original: "The assay buffer is prepared fresh each day and kept on ice until the plate is loaded into the reader.",
     modified: "The assay buffer is prepared fresh each day and kept at 4 °C until the plate is loaded into the reader.",
     language: "plaintext",
+    filename: "assay-notes.txt",
     wordWrap: true,
     lineNumbers: false,
   },

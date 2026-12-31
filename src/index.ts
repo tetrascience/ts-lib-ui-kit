@@ -3,6 +3,7 @@ import "@/index.css";
 
 // Composed
 export * from "@/components/composed/AppShellSimple";
+export * from "@/components/composed/CodeDiff";
 export * from "@/components/composed/FormPatterns";
 export * from "@/components/composed/StatCard";
 export * from "@/components/composed/DataAppShell";
@@ -91,6 +92,7 @@ export * from "@/components/ui/text";
 export * from "@/components/ui/textarea";
 export * from "@/components/ui/toggle";
 export * from "@/components/ui/toggle-group";
+export * from "@/components/ui/toolbar";
 export * from "@/components/ui/tooltip";
 export * from "@/components/ui/tree";
 export * from "@/components/ui/code-editor";

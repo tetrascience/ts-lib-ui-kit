@@ -61,6 +61,8 @@ export const KIT_CLASS_PREFIXES: readonly string[] = [
   "platemap-",
   "scatter-plot-interactive",
   "tdp-search",
+  // `.toolbar-glass`: the floating Toolbar's opaque fallback, in src/index.tailwind.css.
+  "toolbar-",
 ];
 
 /** Attribute selectors the kit owns outright. */

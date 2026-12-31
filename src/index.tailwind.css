@@ -938,3 +938,32 @@
     display: inline;
   }
 }
+
+/* ==========================================================================
+   Floating toolbar
+   `Toolbar`'s glass card goes opaque where it cannot blur, where the reader
+   asked for less transparency, and in forced-colors, which replaces the hue but
+   keeps the author's alpha. This layer outranks the utilities that paint the
+   glass.
+   ========================================================================== */
+@layer ts-ui-kit {
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .toolbar-glass {
+      background-color: var(--card);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .toolbar-glass {
+      background-color: var(--card);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .toolbar-glass {
+      background-color: var(--card);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}

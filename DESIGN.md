@@ -122,6 +122,7 @@ import {
 | `Resizable`              | Layout & Structure | `resizable`                | —                                                        | Stable |
 | `ScrollArea`             | Layout & Structure | `scroll-area`              | —                                                        | Stable |
 | `Separator`              | Layout & Structure | `separator`                | —                                                        | Stable |
+| `Toolbar`                | Layout & Structure | —                          | Viewer header, floating glass card or attached strip     | In Dev |
 | `AlertDialog`            | Overlays           | `alert-dialog`             | —                                                        | Stable |
 | `Dialog`                 | Overlays           | `dialog`                   | —                                                        | Stable |
 | `HoverCard`              | Overlays           | `hover-card`               | —                                                        | Stable |
